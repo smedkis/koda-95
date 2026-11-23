@@ -181,21 +181,22 @@ function sleep(ms: number): Promise<void> {
 // live pool is immune to that: whatever hasn't been sent is always at the
 // front, no matter how the pool moved.
 //
-// Dedup is per-termin, not per-day: an earlier version skipped anyone
-// already emailed "today," which works for the same run but falls apart
-// the moment a run has to resume past midnight (e.g. after hitting
-// Resend's daily quota) — "today" becomes a new date and everyone already
-// reached looks eligible again. Tracking which specific termini a contact
-// has already been told about is immune to that: they're only skipped once
-// every currently selected termin is already in their notified set,
-// regardless of what day that happened on. This also means a contact who's
-// heard about some but not all of the selected termini still gets the
-// (now-updated) email — the whole point is telling them about what's new.
+// Dedup is per send, not per termin: the caller passes every contact
+// already attempted (sent or failed) earlier in this same send, and they're
+// left out. That keeps one send from ever emailing someone twice — even if
+// it's interrupted and resumed — while a *new* send reaches everyone
+// selected again, including people who already heard about these termini
+// (an earlier per-termin rule blocked re-announcing a termin entirely; it
+// only existed to survive Resend's daily cap splitting a send across days).
+// Failed addresses are excluded too, so a bad address isn't retried at the
+// front of every chunk.
 export async function sendBulkNotification(input: {
   audience: NotificationAudience;
   terminSlugs: string[];
+  excludeIds: string[];
 }): Promise<
-  { sent: number; failed: number; processed: number; remaining: number } | { error: string }
+  | { sent: number; failed: number; processed: number; remaining: number; attemptedIds: string[] }
+  | { error: string; attemptedIds: string[] }
 > {
   const terminiData = await Promise.all(input.terminSlugs.map((slug) => getTerminBySlug(slug)));
   const termini = terminiData
@@ -205,37 +206,38 @@ export async function sendBulkNotification(input: {
       href: `${getSiteUrl()}${publicTerminHref(shortToProgramKey(termin.program), termin.dateISO)}?vir=obvescanje`,
       date: termin.date,
     }));
-  if (termini.length === 0) return { error: "Izbran termin ne obstaja več." };
+  if (termini.length === 0) return { error: "Izbran termin ne obstaja več.", attemptedIds: [] };
 
   const entries = await getNarocniki();
+  const excluded = new Set(input.excludeIds);
   const recipients = entries.filter((entry) => {
-    const alreadyToldAboutAllSelected = input.terminSlugs.every((slug) =>
-      entry.notifiedTerminIds.includes(slug),
-    );
-    if (alreadyToldAboutAllSelected) return false;
+    if (excluded.has(entry.id)) return false;
     if (entry.enrollment.status === "never") return input.audience.never;
     if (entry.enrollment.status === "was_enrolled") return input.audience.wasEnrolled;
     return input.audience.enrolled;
   });
   const chunk = recipients.slice(0, BULK_SEND_CHUNK_SIZE);
-  if (chunk.length === 0) return { sent: 0, failed: 0, processed: 0, remaining: 0 };
+  if (chunk.length === 0) {
+    return { sent: 0, failed: 0, processed: 0, remaining: 0, attemptedIds: [] };
+  }
 
   const attachments = [getLogoAttachment()];
   const sentRecipients: ObvescanjeEntry[] = [];
+  const attemptedIds: string[] = [];
   let failed = 0;
   let attempted = 0;
   // A handful of failures in a row (e.g. a couple of bad addresses) is
   // normal; this many back-to-back means something systemic broke — Resend
   // daily quota, API key issue, network outage — and every remaining
   // attempt would just fail the same way. Stop instead of burning through
-  // (and, since nothing succeeds, never getting excluded by the "already
-  // notified today" filter) the exact same unprocessed people forever.
+  // the rest of the audience on attempts that can't succeed.
   const CONSECUTIVE_FAILURE_LIMIT = 5;
   let consecutiveFailures = 0;
   let systemicFailure = false;
 
   for (const recipient of chunk) {
     attempted += 1;
+    attemptedIds.push(recipient.id);
     const unsubscribeHref = `${getSiteUrl()}/odjava?id=${recipient.id}`;
     const { subject, html } = buildBulkNotificationEmail(termini, unsubscribeHref);
     const ok = await sendEmail({ to: recipient.email, subject, html, attachments });
@@ -274,7 +276,8 @@ export async function sendBulkNotification(input: {
 
   if (systemicFailure) {
     return {
-      error: `Pošiljanje ustavljeno po ${CONSECUTIVE_FAILURE_LIMIT} zaporednih neuspelih poskusih — verjetno je dosežena dnevna omejitev pošiljanja pri Resend. ${sentRecipients.length} sporočil je bilo uspešno poslanih pred zaustavitvijo. Poskusite znova kasneje.`,
+      error: `Pošiljanje ustavljeno po ${CONSECUTIVE_FAILURE_LIMIT} zaporednih neuspelih poskusih — verjetno je dosežena dnevna omejitev pošiljanja pri Resend. ${sentRecipients.length} sporočil je bilo uspešno poslanih pred zaustavitvijo. Naslednji dan na tej strani kliknite »Nadaljuj pošiljanje« — sporočilo dobijo le tisti, ki ga še niso.`,
+      attemptedIds,
     };
   }
 
@@ -283,6 +286,7 @@ export async function sendBulkNotification(input: {
     failed,
     processed: attempted,
     remaining: recipients.length - attempted,
+    attemptedIds,
   };
 }
 
