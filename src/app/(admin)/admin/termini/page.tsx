@@ -18,6 +18,8 @@ function toCalendarTermin(termin: TerminCardData): CalendarTermin {
     program: termin.program,
     title: termin.title,
     dateISO: parseTerminSlug(termin.id)?.date ?? "",
+    date: termin.date,
+    timeRange: termin.timeRange,
     registeredCount: termin.registeredCount,
     capacity: termin.capacity,
     newCount: termin.newCount ?? 0,

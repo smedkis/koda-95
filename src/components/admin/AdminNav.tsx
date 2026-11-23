@@ -19,14 +19,24 @@ function SearchIcon() {
       className="size-4 shrink-0 text-placeholder"
     >
       <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M14 14L11 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path
+        d="M14 14L11 11"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
 
 function ClearIcon() {
   return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-4 shrink-0">
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    >
       <path
         d="M4 4L12 12M12 4L4 12"
         stroke="black"
@@ -39,10 +49,33 @@ function ClearIcon() {
 
 function ChartIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={cn("size-5 shrink-0", className)}>
-      <path d="M7.16367 10.4277V16.4576" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="round" />
-      <path d="M12.0006 7.54297V16.4581" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="round" />
-      <path d="M16.8365 13.6143V16.4577" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="round" />
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("size-5 shrink-0", className)}
+    >
+      <path
+        d="M7.16367 10.4277V16.4576"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="square"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.0006 7.54297V16.4581"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="square"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.8365 13.6143V16.4577"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="square"
+        strokeLinejoin="round"
+      />
       <path
         fillRule="evenodd"
         clipRule="evenodd"
@@ -57,17 +90,45 @@ function ChartIcon({ className }: { className?: string }) {
 
 function UploadIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={cn("size-5 shrink-0", className)}>
-      <path d="M12 15.5V4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M7.5 8.5L12 4L16.5 8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4.75 15.5V17.25C4.75 18.9069 6.09315 20.25 7.75 20.25H16.25C17.9069 20.25 19.25 18.9069 19.25 17.25V15.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("size-5 shrink-0", className)}
+    >
+      <path
+        d="M12 15.5V4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.5 8.5L12 4L16.5 8.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M4.75 15.5V17.25C4.75 18.9069 6.09315 20.25 7.75 20.25H16.25C17.9069 20.25 19.25 18.9069 19.25 17.25V15.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 
 function BellIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={cn("size-5 shrink-0", className)}>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("size-5 shrink-0", className)}
+    >
       <path
         d="M5.81186 8.93778C5.81186 5.52036 8.58222 2.75 11.9996 2.75C15.417 2.75 18.1874 5.52036 18.1874 8.93777V13.5184L19.8 17.8572H4.19922L5.81186 13.5184V8.93778Z"
         stroke="currentColor"
@@ -82,16 +143,82 @@ function BellIcon({ className }: { className?: string }) {
   );
 }
 
+function CalendarIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("size-5 shrink-0", className)}
+    >
+      <rect
+        x="3"
+        y="5"
+        width="18"
+        height="16"
+        rx="1"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M3 10H21M8 3V7M16 3V7"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+// Labelled sections instead of bare icons: a bell/chart/upload glyph alone
+// didn't say where it led (and sat right next to logout, inviting misclicks).
+// Termini is listed too — before, only the logo led back to it.
+const NAV_ITEMS = [
+  { href: "/admin/termini", label: "Termini", Icon: CalendarIcon },
+  { href: "/admin/obvescanje", label: "Obveščanje", Icon: BellIcon },
+  { href: "/admin/statistika", label: "Statistika", Icon: ChartIcon },
+  { href: "/admin/uvoz", label: "Uvoz", Icon: UploadIcon },
+] as const;
+
+function isActive(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 function MenuIcon({ open }: { open: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-5 shrink-0">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="size-5 shrink-0"
+    >
       {open ? (
-        <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path
+          d="M6 6L18 18M18 6L6 18"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
       ) : (
         <>
-          <path d="M4 7H20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          <path d="M4 12H20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          <path d="M4 17H20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <path
+            d="M4 7H20"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M4 12H20"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M4 17H20"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </>
       )}
     </svg>
@@ -125,27 +252,32 @@ export function AdminNav() {
     router.push(`/admin/termini/${terminId}/vozniki/${driverId}`);
   };
 
-  const searchResultsDropdown = isFocused && search.trim() ? (
-    <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded border border-divider bg-white shadow-lg lg:right-0 lg:left-auto lg:w-80">
-      {visibleResults.length > 0 ? (
-        visibleResults.map(({ driver, terminId, terminTitle }) => (
-          <button
-            key={`${terminId}-${driver.id}`}
-            type="button"
-            onClick={() => handleSelect(terminId, driver.id)}
-            className="flex w-full cursor-pointer flex-col items-start gap-0.5 border-b border-divider px-4 py-3 text-left last:border-b-0 hover:bg-secondary-bg"
-          >
-            <TextMedium className="text-[14px]">{driver.driverName}</TextMedium>
-            <Text className="text-[12px] text-placeholder">{terminTitle}</Text>
-          </button>
-        ))
-      ) : (
-        <div className="px-4 py-3">
-          <Text className="text-[14px] text-placeholder">Ni zadetkov</Text>
-        </div>
-      )}
-    </div>
-  ) : null;
+  const searchResultsDropdown =
+    isFocused && search.trim() ? (
+      <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded border border-divider bg-white shadow-lg lg:right-0 lg:left-auto lg:w-80">
+        {visibleResults.length > 0 ? (
+          visibleResults.map(({ driver, terminId, terminTitle }) => (
+            <button
+              key={`${terminId}-${driver.id}`}
+              type="button"
+              onClick={() => handleSelect(terminId, driver.id)}
+              className="flex w-full cursor-pointer flex-col items-start gap-0.5 border-b border-divider px-4 py-3 text-left last:border-b-0 hover:bg-secondary-bg"
+            >
+              <TextMedium className="text-[14px]">
+                {driver.driverName}
+              </TextMedium>
+              <Text className="text-[12px] text-placeholder">
+                {terminTitle}
+              </Text>
+            </button>
+          ))
+        ) : (
+          <div className="px-4 py-3">
+            <Text className="text-[14px] text-placeholder">Ni zadetkov</Text>
+          </div>
+        )}
+      </div>
+    ) : null;
 
   return (
     <div className="w-screen border-b border-divider bg-white ml-[calc(50%-50vw)] mr-[calc(50%-50vw)]">
@@ -178,7 +310,33 @@ export function AdminNav() {
           </Link>
         )}
         {isLoginPage ? null : (
-          <div className="flex items-center gap-4 lg:gap-8">
+          <nav
+            aria-label="Admin"
+            className="hidden items-center gap-6 lg:flex xl:gap-8"
+          >
+            {NAV_ITEMS.map(({ href, label, Icon }) => {
+              const active = isActive(pathname, href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2 border-b-2 py-2 font-body text-[16px] font-medium transition-colors",
+                    active
+                      ? "border-primary text-heading"
+                      : "border-transparent text-paragraph hover:text-heading",
+                  )}
+                >
+                  <Icon />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+        {isLoginPage ? null : (
+          <div className="flex items-center gap-4 lg:gap-5">
             <label className="relative hidden items-center gap-2 rounded border border-divider bg-secondary-bg px-[14px] py-[10px] lg:flex">
               <SearchIcon />
               <input
@@ -188,7 +346,7 @@ export function AdminNav() {
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setTimeout(() => setIsFocused(false), 150)}
                 placeholder="Išči voznike"
-                className="w-40 border-0 bg-transparent font-body text-[16px] text-paragraph placeholder-placeholder outline-none [&::-webkit-search-cancel-button]:hidden"
+                className="w-28 border-0 bg-transparent font-body xl:w-40 text-[16px] text-paragraph placeholder-placeholder outline-none [&::-webkit-search-cancel-button]:hidden"
               />
               <button
                 type="button"
@@ -200,32 +358,19 @@ export function AdminNav() {
               </button>
               {searchResultsDropdown}
             </label>
-            <Link href="/admin/obvescanje" aria-label="Obveščanje" className="flex items-center">
-              <BellIcon
-                className={pathname === "/admin/obvescanje" ? "text-primary" : "text-[#402E32]"}
-              />
-            </Link>
-            <Link href="/admin/statistika" aria-label="Statistika" className="flex items-center">
-              <ChartIcon
-                className={pathname === "/admin/statistika" ? "text-primary" : "text-[#402E32]"}
-              />
-            </Link>
-            <Link
-              href="/admin/uvoz"
-              aria-label="Uvoz preteklih usposabljanj"
-              className="flex items-center"
-            >
-              <UploadIcon
-                className={pathname === "/admin/uvoz" ? "text-primary" : "text-[#402E32]"}
-              />
-            </Link>
-            <form action={logout}>
+            <form action={logout} className="hidden lg:block">
               <button
                 type="submit"
-                aria-label="Odjava"
-                className="flex cursor-pointer items-center"
+                className="flex cursor-pointer items-center gap-1.5 border-l border-divider pl-5 font-body text-[15px] text-placeholder transition-colors hover:text-paragraph"
               >
-                <Image src="/Logout.svg" alt="" width={20} height={20} className="size-5 shrink-0" />
+                <Image
+                  src="/Logout.svg"
+                  alt=""
+                  width={18}
+                  height={18}
+                  className="size-[18px] shrink-0 opacity-60"
+                />
+                Odjava
               </button>
             </form>
             <button
@@ -262,6 +407,41 @@ export function AdminNav() {
             </button>
             {searchResultsDropdown}
           </label>
+          <nav aria-label="Admin" className="mt-3 flex flex-col">
+            {NAV_ITEMS.map(({ href, label, Icon }) => {
+              const active = isActive(pathname, href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-3 rounded px-2 py-3 font-body text-[16px] font-medium",
+                    active ? "bg-secondary-bg text-primary" : "text-paragraph",
+                  )}
+                >
+                  <Icon />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+          <form action={logout} className="mt-2 border-t border-divider pt-2">
+            <button
+              type="submit"
+              className="flex w-full cursor-pointer items-center gap-3 px-2 py-3 font-body text-[16px] text-placeholder"
+            >
+              <Image
+                src="/Logout.svg"
+                alt=""
+                width={20}
+                height={20}
+                className="size-5 shrink-0 opacity-60"
+              />
+              Odjava
+            </button>
+          </form>
         </div>
       ) : null}
     </div>
