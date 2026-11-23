@@ -4,7 +4,7 @@ import { AdminTerminiCalendar, type CalendarTermin } from "@/components/admin/Ad
 import { listTermini, parseTerminSlug } from "@/lib/data/termini";
 import type { TerminCardData } from "@/lib/data/termini";
 import { parseTerminSeenMap, TERMIN_SEEN_COOKIE } from "@/lib/termin-seen";
-import { todayIsoLjubljana } from "@/lib/termini-format";
+import { todayIso } from "@/lib/termini-format";
 
 export const metadata: Metadata = {
   title: "Termini | Koda 95 Admin",
@@ -32,5 +32,5 @@ export default async function TerminiListPage() {
   const seenMap = parseTerminSeenMap(cookieStore.get(TERMIN_SEEN_COOKIE)?.value);
   const { upcoming, past } = await listTermini(seenMap);
   const termini = [...upcoming, ...past].map(toCalendarTermin);
-  return <AdminTerminiCalendar termini={termini} todayIso={todayIsoLjubljana()} />;
+  return <AdminTerminiCalendar termini={termini} todayIso={todayIso()} />;
 }

@@ -21,9 +21,11 @@ export type ObvescanjeEntry = {
   dateAdded: string;
   source: string;
   lastNotified: string | null;
-  // Which termin slugs this contact has already been sent a bulk
-  // notification about — lets a resumed send skip only the termini they've
-  // actually heard of, regardless of what day that happened on.
+  // Full timestamp of lastNotified — needed to tell two sends on the same
+  // day apart (e.g. which one is "the latest send").
+  lastNotifiedAt: string | null;
+  // Every termin slug this contact has been sent a bulk notification about.
+  // History only — sends dedupe by lastSendId now, not by this.
   notifiedTerminIds: string[];
   // Id of the last bulk send that reached this contact — a resumed send
   // skips everyone already stamped with its own id.
@@ -236,8 +238,8 @@ export function ObvescanjeTable({
   // record, since Resend-era sends have no engagement data.
   const lastSend = useMemo(() => {
     const latest = entries
-      .filter((entry) => entry.lastSendId && entry.lastNotified)
-      .sort((a, b) => (b.lastNotified ?? "").localeCompare(a.lastNotified ?? ""))[0];
+      .filter((entry) => entry.lastSendId && entry.lastNotifiedAt)
+      .sort((a, b) => (b.lastNotifiedAt ?? "").localeCompare(a.lastNotifiedAt ?? ""))[0];
     if (!latest) return null;
     const recipients = entries.filter((entry) => entry.lastSendId === latest.lastSendId);
     const tracked = recipients.filter((entry) => entry.engagement);

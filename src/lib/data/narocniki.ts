@@ -47,6 +47,7 @@ function toEntry(row: JoinedNarocnik): ObvescanjeEntry {
     dateAdded: row.created_at.slice(0, 10),
     source: row.source ?? "Ročno dodano",
     lastNotified: row.last_notified_at ? row.last_notified_at.slice(0, 10) : null,
+    lastNotifiedAt: row.last_notified_at,
     notifiedTerminIds: row.notified_termin_ids ?? [],
     lastSendId: row.last_send_id ?? null,
     engagement: null,
@@ -115,6 +116,7 @@ export async function addNarocniki(
       dateAdded: row.created_at.slice(0, 10),
       source: row.source ?? "Ročno dodano",
       lastNotified: null,
+      lastNotifiedAt: null,
       notifiedTerminIds: [],
       lastSendId: null,
       engagement: null,
@@ -284,8 +286,10 @@ export async function sendBulkNotification(input: {
       // keep going blind (e.g. the last_send_id migration hasn't been run).
       if (stampError) {
         return {
-          error: `Pošiljanje ustavljeno: po ${sentRecipients.length} poslanih sporočilih ni bilo mogoče zabeležiti, komu je bilo poslano (${stampError.message}).`,
-          resumable: false,
+          error: `Pošiljanje ustavljeno: po ${sentRecipients.length} poslanih sporočilih ni bilo mogoče zabeležiti, komu je bilo poslano (${stampError.message}). Nadaljujte z »Nadaljuj pošiljanje« — sporočilo bodo dobili le tisti, ki ga še niso.`,
+          // Resumable on purpose: everyone stamped so far keeps this
+          // send's id, so a resume skips them; a fresh send would not.
+          resumable: true,
         };
       }
     } else {

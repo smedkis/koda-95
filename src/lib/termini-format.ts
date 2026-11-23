@@ -96,12 +96,9 @@ export function formatPriceEur(
   return `${priceEur} EUR z DDV`;
 }
 
-// Today's date in Slovenia (YYYY-MM-DD), for UI that is rendered on the
-// server and in the browser and must agree on which day it is.
-export function todayIsoLjubljana(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana" }).format(new Date());
-}
-
+// Today's date in Slovenia (YYYY-MM-DD). The business runs on Slovenian
+// time, and UTC would roll over an hour or two late — e.g. at 00:30 CET a
+// termin from "yesterday" would still count as upcoming/enrolled.
 export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana" }).format(new Date());
 }

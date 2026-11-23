@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AdminBreadcrumbs } from "./AdminBreadcrumbs";
 import { Box } from "@/components/ui/Box";
 import { Button } from "@/components/ui/Button";
@@ -86,14 +86,23 @@ function AudienceGroup({
 // finishes, so one that stops for any reason (daily quota, closed tab, a
 // failed request) shows up as "Nedokončano pošiljanje" and can be resumed
 // with the same sendId — the server then skips everyone already stamped
-// with it. Several can be pending at once; each is keyed by its selection.
+// with it. Only one send may be unfinished at a time: a contact carries a
+// single last_send_id, so a second send in between would make the first
+// one's resume re-email people it had already reached.
 type UnfinishedSend = {
   sendId: string;
   key: string;
   audience: Audience;
   terminSlugs: string[];
   startedAt: string;
+  // Refreshed before every chunk. While recent, the send may still be
+  // running (another tab, or a chunk still finishing after a reload), so
+  // resuming is held back to avoid two runs emailing the same people.
+  heartbeatAt: string;
 };
+
+const RUNNING_LEASE_MS = 90_000;
+const LEGACY_UNFINISHED_SEND_KEY = "koda95_unfinished_send";
 
 const UNFINISHED_SENDS_STORAGE_KEY = "koda95_unfinished_sends";
 const UNFINISHED_SENDS_EVENT = "koda95-unfinished-sends";
@@ -146,10 +155,7 @@ function updateUnfinishedSends(change: (current: UnfinishedSend[]) => Unfinished
 }
 
 function rememberUnfinishedSend(send: UnfinishedSend) {
-  updateUnfinishedSends((current) => [
-    ...current.filter((entry) => entry.key !== send.key),
-    send,
-  ]);
+  updateUnfinishedSends(() => [send]);
 }
 
 function forgetUnfinishedSend(sendId: string) {
@@ -187,6 +193,26 @@ export function PosljiObvestiloPageContent({
     () => null,
   );
   const unfinishedSends = useMemo(() => parseUnfinishedSends(unfinishedRaw), [unfinishedRaw]);
+  // Ticks while a pending send's lease is active, so "Nadaljuj pošiljanje"
+  // unlocks by itself once the lease runs out.
+  const [now, setNow] = useState(() => Date.now());
+  const hasActiveLease = unfinishedSends.some(
+    (pending) => Date.now() - Date.parse(pending.heartbeatAt ?? pending.startedAt) < RUNNING_LEASE_MS,
+  );
+  useEffect(() => {
+    if (!hasActiveLease) return;
+    const interval = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(interval);
+  }, [hasActiveLease]);
+  // The previous version kept its unfinished send under another key, without
+  // server-side stamps — nothing to resume from, so just clear it.
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem(LEGACY_UNFINISHED_SEND_KEY);
+    } catch {
+      // Storage unavailable — nothing to clean up.
+    }
+  }, []);
 
   const emailsByStatus = useMemo(() => {
     const map = new Map<NarocnikStatus, string[]>();
@@ -230,7 +256,8 @@ export function PosljiObvestiloPageContent({
   const hasAudience = audience.never || audience.wasEnrolled || audience.enrolled;
   const hasTermini = selectedTerminIds.size > 0;
   const hasChannel = channels.email;
-  const canSend = hasAudience && hasTermini && hasChannel && !isSending;
+  const hasUnfinished = unfinishedSends.length > 0;
+  const canSend = hasAudience && hasTermini && hasChannel && !isSending && !hasUnfinished;
 
   const handleSend = async (resume?: UnfinishedSend) => {
     if (!resume && !canSend) return;
@@ -242,18 +269,16 @@ export function PosljiObvestiloPageContent({
     const sendAudience = resume?.audience ?? audience;
     const terminSlugs = resume?.terminSlugs ?? Array.from(selectedTerminIds);
     const key = sendKeyFor(sendAudience, terminSlugs);
-    // The same selection as a pending send carries on from it (same sendId,
-    // so nobody it already reached gets the email again); any other
-    // selection starts a new send.
-    const pending = resume ?? unfinishedSends.find((entry) => entry.key === key);
-    const send: UnfinishedSend = pending ?? {
+    // Resuming keeps the pending send's id, so nobody it already reached
+    // gets the email again; otherwise this is a new send.
+    const send: UnfinishedSend = resume ?? {
       sendId: crypto.randomUUID(),
       key,
       audience: sendAudience,
       terminSlugs,
       startedAt: new Date().toISOString(),
+      heartbeatAt: new Date().toISOString(),
     };
-    rememberUnfinishedSend(send);
 
     // Addresses that failed individually during this run — not retried at
     // the front of every chunk. (After a quota stop nothing is skipped, so
@@ -276,6 +301,7 @@ export function PosljiObvestiloPageContent({
     // server always works from the front of whoever this send hasn't
     // reached yet, so there's no offset to drift.
     for (;;) {
+      rememberUnfinishedSend({ ...send, heartbeatAt: new Date().toISOString() });
       let result: Awaited<ReturnType<typeof sendBulkNotificationAction>>;
       try {
         result = await sendBulkNotificationAction(sendAudience, terminSlugs, send.sendId, skipIds);
@@ -330,15 +356,21 @@ export function PosljiObvestiloPageContent({
                       : pending.terminSlugs.length <= 4
                         ? `${pending.terminSlugs.length} termini`
                         : `${pending.terminSlugs.length} terminov`}
-                  . Če se je ustavilo zaradi dnevne omejitve, nadaljujte naslednji dan. Sporočilo
-                  dobijo le tisti, ki ga še niso.
+                  .{" "}
+                  {now - Date.parse(pending.heartbeatAt ?? pending.startedAt) < RUNNING_LEASE_MS
+                    ? "Pošiljanje morda še poteka (npr. v drugem zavihku) — nadaljevanje bo mogoče čez približno minuto."
+                    : "Če se je ustavilo zaradi dnevne omejitve, nadaljujte naslednji dan. Sporočilo dobijo le tisti, ki ga še niso. Novo pošiljanje je mogoče, ko to dokončate ali zavržete."}
                 </Text>
               </div>
               <div className="flex shrink-0 gap-3">
                 <Button variant="secondary" onClick={() => forgetUnfinishedSend(pending.sendId)}>
                   Zavrzi
                 </Button>
-                <Button variant="primary" onClick={() => handleSend(pending)}>
+                <Button
+                  variant="primary"
+                  disabled={now - Date.parse(pending.heartbeatAt ?? pending.startedAt) < RUNNING_LEASE_MS}
+                  onClick={() => handleSend(pending)}
+                >
                   Nadaljuj pošiljanje
                 </Button>
               </div>
@@ -436,7 +468,9 @@ export function PosljiObvestiloPageContent({
             ? sendProgress
               ? `Pošiljam … (${sendProgress.done}/${sendProgress.total})`
               : "Pošiljam …"
-            : "Pošlji obvestilo"}
+            : hasUnfinished
+              ? "Najprej dokončajte ali zavrzite nedokončano pošiljanje"
+              : "Pošlji obvestilo"}
       </Button>
     </div>
   );
