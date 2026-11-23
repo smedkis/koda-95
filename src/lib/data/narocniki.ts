@@ -49,6 +49,7 @@ function toEntry(row: JoinedNarocnik): ObvescanjeEntry {
     lastNotified: row.last_notified_at ? row.last_notified_at.slice(0, 10) : null,
     notifiedTerminIds: row.notified_termin_ids ?? [],
     lastSendId: row.last_send_id ?? null,
+    engagement: null,
     enrollment: computeEnrollment(
       row.vozniki?.prijave,
       row.vozniki?.zunanja_usposabljanja.map((z) => z.date),
@@ -116,6 +117,7 @@ export async function addNarocniki(
       lastNotified: null,
       notifiedTerminIds: [],
       lastSendId: null,
+      engagement: null,
       enrollment: { status: "never" as const },
     })),
   };

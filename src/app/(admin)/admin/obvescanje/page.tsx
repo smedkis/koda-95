@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AdminBreadcrumbs } from "@/components/admin/AdminBreadcrumbs";
 import { ObvescanjePageContent } from "@/components/admin/ObvescanjePageContent";
 import { getNarocniki } from "@/lib/data/narocniki";
+import { getNotificationEngagement } from "@/lib/email/brevo-engagement";
 
 export const metadata: Metadata = {
   title: "Obveščanje | Koda 95 Admin",
@@ -15,7 +16,16 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ObvescanjeListPage() {
-  const entries = await getNarocniki();
+  const [narocniki, engagement] = await Promise.all([
+    getNarocniki(),
+    getNotificationEngagement(),
+  ]);
+  const entries = engagement
+    ? narocniki.map((entry) => ({
+        ...entry,
+        engagement: engagement.get(entry.email.toLowerCase()) ?? null,
+      }))
+    : narocniki;
 
   return (
     <div className="mt-12 mb-24 lg:mt-20 lg:mb-32">

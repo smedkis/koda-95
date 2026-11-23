@@ -7,6 +7,10 @@ import "server-only";
 
 const BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email";
 
+// Every bulk notification is tagged, so engagement stats (opens/clicks) can
+// be read back for exactly these emails — see ./brevo-engagement.ts.
+export const NOTIFICATION_TAG = "obvestilo";
+
 export function isBrevoConfigured(): boolean {
   return Boolean(process.env.BREVO_API_KEY);
 }
@@ -51,6 +55,7 @@ export async function sendEmailViaBrevo({
         to: [{ email: to }],
         subject,
         htmlContent: html,
+        tags: [NOTIFICATION_TAG],
       }),
     });
     if (!response.ok) {

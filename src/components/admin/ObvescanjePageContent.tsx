@@ -6,7 +6,7 @@ import { useState } from "react";
 import { AddNarocnikiModal } from "./AddNarocnikiModal";
 import { ObvescanjeTable, type ObvescanjeEntry } from "./ObvescanjeTable";
 import { Button } from "@/components/ui/Button";
-import { Heading2, Heading3 } from "@/components/ui/Typography";
+import { Heading2 } from "@/components/ui/Typography";
 import {
   addNarocnikiAction,
   deleteNarocnikAction,
@@ -65,28 +65,28 @@ export function ObvescanjePageContent({
 
   return (
     <div>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <Heading2>Obveščanje</Heading2>
-        <Link
-          href="/admin/obvescanje/posiljanje"
-          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded bg-primary px-[14px] py-[10px] font-body text-[16px] font-medium text-white transition-colors hover:bg-[#d06e1b]"
-        >
-          <Image src="/bell-white.svg" alt="" width={16} height={16} className="size-4 shrink-0" />
-          Pošlji obvestilo
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="action"
+            className="px-[14px] py-[10px]"
+            icon={<Image src="/plus.svg" alt="" width={13} height={13} />}
+            onClick={() => setIsAddOpen(true)}
+          >
+            Dodaj naročnike
+          </Button>
+          <Link
+            href="/admin/obvescanje/posiljanje"
+            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded bg-primary px-[14px] py-[10px] font-body text-[16px] font-medium text-white transition-colors hover:bg-[#d06e1b]"
+          >
+            <Image src="/bell-white.svg" alt="" width={16} height={16} className="size-4 shrink-0" />
+            Pošlji obvestilo
+          </Link>
+        </div>
       </div>
-      <div className="mt-16 flex items-center justify-between">
-        <Heading3>Naročniki ({entries.length})</Heading3>
-        <Button
-          type="button"
-          variant="action"
-          icon={<Image src="/plus.svg" alt="" width={13} height={13} />}
-          onClick={() => setIsAddOpen(true)}
-        >
-          Dodaj
-        </Button>
-      </div>
-      <div className="mt-6">
+      <div className="mt-8">
         <ObvescanjeTable entries={entries} onDelete={handleDelete} onUpdate={handleUpdate} />
       </div>
       {isAddOpen ? (
