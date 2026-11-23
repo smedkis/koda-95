@@ -1,7 +1,4 @@
-import { RECIPIENT_NAME } from "@/lib/payment-info";
-import { ORGANIZATION_ID } from "@/lib/seo/organization-jsonld";
-
-const ORGANIZER_ADDRESS = "Pot za krajem 35, 4000 Kranj, Slovenija";
+import { buildOrganizationJsonLd } from "@/lib/seo/organization-jsonld";
 
 // schema.org EducationEvent for a single termin — lets Google show date,
 // price and location directly in search results instead of just a link.
@@ -43,13 +40,9 @@ export function buildTerminJsonLd({
     location: address
       ? { "@type": "Place", name: address, address }
       : { "@type": "Place", name: "Po dogovoru z organizatorjem" },
-    organizer: {
-      "@type": "Organization",
-      "@id": ORGANIZATION_ID,
-      name: RECIPIENT_NAME,
-      address: ORGANIZER_ADDRESS,
-      url: "https://www.tahograficuderman.si",
-    },
+    // The same node (same @id, same data) as the company on the program
+    // pages, so Google sees one consistent organisation everywhere.
+    organizer: buildOrganizationJsonLd(),
     offers:
       priceEur !== null
         ? {

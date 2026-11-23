@@ -82,52 +82,78 @@ function AudienceGroup({
   );
 }
 
+// A send in progress is recorded here from the moment it starts until it
+// finishes, so one that stops for any reason (daily quota, closed tab, a
+// failed request) shows up as "Nedokončano pošiljanje" and can be resumed
+// with the same sendId — the server then skips everyone already stamped
+// with it. Several can be pending at once; each is keyed by its selection.
 type UnfinishedSend = {
+  sendId: string;
   key: string;
   audience: Audience;
   terminSlugs: string[];
-  attemptedIds: string[];
   startedAt: string;
 };
 
-const UNFINISHED_SEND_STORAGE_KEY = "koda95_unfinished_send";
+const UNFINISHED_SENDS_STORAGE_KEY = "koda95_unfinished_sends";
+const UNFINISHED_SENDS_EVENT = "koda95-unfinished-sends";
 
 function sendKeyFor(audience: Audience, terminSlugs: string[]): string {
   return JSON.stringify({ audience, terminSlugs: [...terminSlugs].sort() });
 }
 
-const UNFINISHED_SEND_EVENT = "koda95-unfinished-send";
-
 // Read as the raw string so useSyncExternalStore gets a stable snapshot
-// (parsing in the snapshot would return a new object every call).
-function readUnfinishedSendRaw(): string | null {
+// (parsing in the snapshot would return a new array every call).
+function readUnfinishedSendsRaw(): string | null {
   try {
-    return window.localStorage.getItem(UNFINISHED_SEND_STORAGE_KEY);
+    return window.localStorage.getItem(UNFINISHED_SENDS_STORAGE_KEY);
   } catch {
     return null;
   }
 }
 
-function subscribeUnfinishedSend(onChange: () => void) {
-  window.addEventListener(UNFINISHED_SEND_EVENT, onChange);
+function parseUnfinishedSends(raw: string | null): UnfinishedSend[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as UnfinishedSend[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function subscribeUnfinishedSends(onChange: () => void) {
+  window.addEventListener(UNFINISHED_SENDS_EVENT, onChange);
   window.addEventListener("storage", onChange);
   return () => {
-    window.removeEventListener(UNFINISHED_SEND_EVENT, onChange);
+    window.removeEventListener(UNFINISHED_SENDS_EVENT, onChange);
     window.removeEventListener("storage", onChange);
   };
 }
 
-function writeUnfinishedSend(value: UnfinishedSend | null) {
+function updateUnfinishedSends(change: (current: UnfinishedSend[]) => UnfinishedSend[]) {
   try {
-    if (value) {
-      window.localStorage.setItem(UNFINISHED_SEND_STORAGE_KEY, JSON.stringify(value));
+    const next = change(parseUnfinishedSends(readUnfinishedSendsRaw()));
+    if (next.length > 0) {
+      window.localStorage.setItem(UNFINISHED_SENDS_STORAGE_KEY, JSON.stringify(next));
     } else {
-      window.localStorage.removeItem(UNFINISHED_SEND_STORAGE_KEY);
+      window.localStorage.removeItem(UNFINISHED_SENDS_STORAGE_KEY);
     }
   } catch {
     // Storage unavailable (private window etc.) — resuming just isn't offered.
   }
-  window.dispatchEvent(new Event(UNFINISHED_SEND_EVENT));
+  window.dispatchEvent(new Event(UNFINISHED_SENDS_EVENT));
+}
+
+function rememberUnfinishedSend(send: UnfinishedSend) {
+  updateUnfinishedSends((current) => [
+    ...current.filter((entry) => entry.key !== send.key),
+    send,
+  ]);
+}
+
+function forgetUnfinishedSend(sendId: string) {
+  updateUnfinishedSends((current) => current.filter((entry) => entry.sendId !== sendId));
 }
 
 export function PosljiObvestiloPageContent({
@@ -156,18 +182,11 @@ export function PosljiObvestiloPageContent({
   // browser so it can be finished the next day with one click — only the
   // people it hadn't reached yet get the email.
   const unfinishedRaw = useSyncExternalStore(
-    subscribeUnfinishedSend,
-    readUnfinishedSendRaw,
+    subscribeUnfinishedSends,
+    readUnfinishedSendsRaw,
     () => null,
   );
-  const unfinished = useMemo<UnfinishedSend | null>(() => {
-    if (!unfinishedRaw) return null;
-    try {
-      return JSON.parse(unfinishedRaw) as UnfinishedSend;
-    } catch {
-      return null;
-    }
-  }, [unfinishedRaw]);
+  const unfinishedSends = useMemo(() => parseUnfinishedSends(unfinishedRaw), [unfinishedRaw]);
 
   const emailsByStatus = useMemo(() => {
     const map = new Map<NarocnikStatus, string[]>();
@@ -217,43 +236,61 @@ export function PosljiObvestiloPageContent({
     if (!resume && !canSend) return;
     setIsSending(true);
     setSendError(null);
+    setSendResult(null);
     setSendProgress(null);
 
     const sendAudience = resume?.audience ?? audience;
     const terminSlugs = resume?.terminSlugs ?? Array.from(selectedTerminIds);
-    const sendKey = sendKeyFor(sendAudience, terminSlugs);
-    // Same selection as the remembered unfinished send → carry on from it
-    // instead of starting over (which would email the already-reached people
-    // a second time). Any other selection starts a fresh send.
-    const previous = unfinished?.key === sendKey ? unfinished : null;
-    const attemptedIds = previous ? [...previous.attemptedIds] : [];
-    const startedAt = previous?.startedAt ?? new Date().toISOString();
+    const key = sendKeyFor(sendAudience, terminSlugs);
+    // The same selection as a pending send carries on from it (same sendId,
+    // so nobody it already reached gets the email again); any other
+    // selection starts a new send.
+    const pending = resume ?? unfinishedSends.find((entry) => entry.key === key);
+    const send: UnfinishedSend = pending ?? {
+      sendId: crypto.randomUUID(),
+      key,
+      audience: sendAudience,
+      terminSlugs,
+      startedAt: new Date().toISOString(),
+    };
+    rememberUnfinishedSend(send);
+
+    // Addresses that failed individually during this run — not retried at
+    // the front of every chunk. (After a quota stop nothing is skipped, so
+    // those people are retried on resume.)
+    const skipIds: string[] = [];
     let sent = 0;
     let failed = 0;
     let total: number | null = null;
 
+    const stop = (error: string, keepResumable: boolean) => {
+      if (!keepResumable) forgetUnfinishedSend(send.sendId);
+      setSendError(error);
+      if (sent + failed > 0) setSendResult({ sent, failed });
+      setIsSending(false);
+    };
+
     // Sent as several short chunked calls rather than one long request —
     // Vercel's free-tier function timeout (60s) can't cover sending to a
-    // large audience in one go at the pace Resend's rate limit requires.
-    // Each call gets everyone already attempted in this send, so the server
-    // always works from the front of whoever's left — no offset to drift.
+    // large audience in one go at the email provider's rate limit. The
+    // server always works from the front of whoever this send hasn't
+    // reached yet, so there's no offset to drift.
     for (;;) {
-      const result = await sendBulkNotificationAction(sendAudience, terminSlugs, attemptedIds);
-      attemptedIds.push(...result.attemptedIds);
-      if ("error" in result) {
-        const stillUnfinished: UnfinishedSend = {
-          key: sendKey,
-          audience: sendAudience,
-          terminSlugs,
-          attemptedIds,
-          startedAt,
-        };
-        writeUnfinishedSend(stillUnfinished);
-        setSendError(result.error);
-        if (sent + failed > 0) setSendResult({ sent, failed });
-        setIsSending(false);
+      let result: Awaited<ReturnType<typeof sendBulkNotificationAction>>;
+      try {
+        result = await sendBulkNotificationAction(sendAudience, terminSlugs, send.sendId, skipIds);
+      } catch {
+        stop(
+          "Povezava s strežnikom je bila prekinjena. Pošiljanje lahko nadaljujete z gumbom »Nadaljuj pošiljanje« — sporočilo dobijo le tisti, ki ga še niso.",
+          true,
+        );
         return;
       }
+      if ("error" in result) {
+        stop(result.error, result.resumable);
+        return;
+      }
+      skipIds.push(...result.failedIds);
       sent += result.sent;
       failed += result.failed;
       if (total === null) total = result.processed + result.remaining;
@@ -261,7 +298,7 @@ export function PosljiObvestiloPageContent({
       if (result.processed === 0) break;
     }
 
-    writeUnfinishedSend(null);
+    forgetUnfinishedSend(send.sendId);
     setIsSending(false);
     setSendResult({ sent, failed });
   };
@@ -276,30 +313,38 @@ export function PosljiObvestiloPageContent({
         ]}
       />
       <Heading2>Pošlji obvestilo</Heading2>
-      {unfinished && !isSending ? (
-        <Box className="mt-6 flex flex-col gap-4 border-notice-border bg-notice-bg sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <TextMedium className="font-semibold text-heading">Nedokončano pošiljanje</TextMedium>
-            <Text className="mt-1 text-[15px]">
-              Začeto {new Date(unfinished.startedAt).toLocaleDateString("sl-SI")}, doslej obdelanih{" "}
-              {unfinished.attemptedIds.length} naslovov. Verjetno je bila dosežena dnevna omejitev
-              pošiljanja — nadaljujte, ko se omejitev ponastavi (naslednji dan). Sporočilo dobijo le
-              tisti, ki ga še niso.
-            </Text>
-          </div>
-          <div className="flex shrink-0 gap-3">
-            <Button
-              variant="secondary"
-              onClick={() => writeUnfinishedSend(null)}
+      {!isSending
+        ? unfinishedSends.map((pending) => (
+            <Box
+              key={pending.sendId}
+              className="mt-6 flex flex-col gap-4 border-notice-border bg-notice-bg sm:flex-row sm:items-center sm:justify-between"
             >
-              Zavrzi
-            </Button>
-            <Button variant="primary" onClick={() => handleSend(unfinished)}>
-              Nadaljuj pošiljanje
-            </Button>
-          </div>
-        </Box>
-      ) : null}
+              <div>
+                <TextMedium className="font-semibold text-heading">Nedokončano pošiljanje</TextMedium>
+                <Text className="mt-1 text-[15px]">
+                  Začeto {new Date(pending.startedAt).toLocaleDateString("sl-SI")} ·{" "}
+                  {pending.terminSlugs.length === 1
+                    ? "1 termin"
+                    : pending.terminSlugs.length === 2
+                      ? "2 termina"
+                      : pending.terminSlugs.length <= 4
+                        ? `${pending.terminSlugs.length} termini`
+                        : `${pending.terminSlugs.length} terminov`}
+                  . Če se je ustavilo zaradi dnevne omejitve, nadaljujte naslednji dan. Sporočilo
+                  dobijo le tisti, ki ga še niso.
+                </Text>
+              </div>
+              <div className="flex shrink-0 gap-3">
+                <Button variant="secondary" onClick={() => forgetUnfinishedSend(pending.sendId)}>
+                  Zavrzi
+                </Button>
+                <Button variant="primary" onClick={() => handleSend(pending)}>
+                  Nadaljuj pošiljanje
+                </Button>
+              </div>
+            </Box>
+          ))
+        : null}
 
       <Heading3 className="mt-8">1. Komu</Heading3>
       <Box className="mt-4 flex flex-col bg-white">

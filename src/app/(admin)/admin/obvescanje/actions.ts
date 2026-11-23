@@ -37,12 +37,13 @@ export async function updateNarocnikAction(
 export async function sendBulkNotificationAction(
   audience: NotificationAudience,
   terminSlugs: string[],
-  excludeIds: string[],
+  sendId: string,
+  skipIds: string[],
 ): Promise<
-  | { sent: number; failed: number; processed: number; remaining: number; attemptedIds: string[] }
-  | { error: string; attemptedIds: string[] }
+  | { sent: number; failed: number; processed: number; remaining: number; failedIds: string[] }
+  | { error: string; resumable: boolean }
 > {
-  const result = await sendBulkNotification({ audience, terminSlugs, excludeIds });
+  const result = await sendBulkNotification({ audience, terminSlugs, sendId, skipIds });
   if (!("error" in result)) revalidatePath("/admin/obvescanje");
   return result;
 }

@@ -167,6 +167,23 @@ function DayChip({
   );
 }
 
+// Slovenian plural forms (by the last two digits: 1 / 2 / 3–4 / rest).
+function slPlural(count: number, one: string, two: string, few: string, other: string) {
+  const lastTwo = count % 100;
+  if (lastTwo === 1) return one;
+  if (lastTwo === 2) return two;
+  if (lastTwo === 3 || lastTwo === 4) return few;
+  return other;
+}
+
+function newRegistrationsWord(count: number) {
+  return slPlural(count, "nova", "novi", "nove", "novih");
+}
+
+function terminWord(count: number) {
+  return slPlural(count, "termin", "termina", "termini", "terminov");
+}
+
 function ArrowCount({ count }: { count: number }) {
   return (
     <span
@@ -195,12 +212,7 @@ function UpcomingCard({ termin }: { termin: CalendarTermin }) {
     >
       {termin.newCount > 0 ? (
         <span className="absolute -top-2 -right-2 rounded-full bg-[#852600] px-2 py-0.5 font-body text-[11px] font-bold text-white ring-2 ring-white">
-          +{termin.newCount}{" "}
-          {termin.newCount === 1
-            ? "nova"
-            : termin.newCount === 2
-              ? "novi"
-              : "novih"}
+          +{termin.newCount} {newRegistrationsWord(termin.newCount)}
         </span>
       ) : null}
       <div
@@ -254,15 +266,20 @@ function UpcomingCard({ termin }: { termin: CalendarTermin }) {
   );
 }
 
+// `todayIso` comes from the server in Slovenian time, so the server render
+// and the browser agree on what "today" is (a `new Date()` here was UTC on
+// the server and CET in the browser — different days around midnight).
 export function AdminTerminiCalendar({
   termini,
+  todayIso,
 }: {
   termini: CalendarTermin[];
+  todayIso: string;
 }) {
   const [program, setProgram] = useState<Program>("vsi");
-  const today = useMemo(() => new Date(), []);
+  const [todayYear, todayMonth] = todayIso.split("-").map(Number);
   const [viewedMonth, setViewedMonth] = useState(
-    () => new Date(today.getFullYear(), today.getMonth(), 1),
+    () => new Date(todayYear, todayMonth - 1, 1),
   );
 
   const filteredTermini =
@@ -281,7 +298,6 @@ export function AdminTerminiCalendar({
   const year = viewedMonth.getFullYear();
   const month = viewedMonth.getMonth();
   const days = useMemo(() => buildMonthGrid(year, month), [year, month]);
-  const todayIso = toIso(today);
 
   const goToMonth = (delta: number) =>
     setViewedMonth(new Date(year, month + delta, 1));
@@ -326,13 +342,7 @@ export function AdminTerminiCalendar({
         </h3>
         {upcoming.length > 0 ? (
           <Text className="text-[14px] text-placeholder">
-            {upcoming.length === 1
-              ? "1 termin"
-              : upcoming.length === 2
-                ? "2 termina"
-                : upcoming.length <= 4
-                  ? `${upcoming.length} termini`
-                  : `${upcoming.length} terminov`}
+            {`${upcoming.length} ${terminWord(upcoming.length)}`}
           </Text>
         ) : null}
       </div>
@@ -358,7 +368,7 @@ export function AdminTerminiCalendar({
             onClick={() => goToMonth(-1)}
             aria-label={
               earlierCount > 0
-                ? `Prejšnji mesec (prej še ${earlierCount} prihajajočih terminov)`
+                ? `Prejšnji mesec (prej še ${earlierCount} ${terminWord(earlierCount)})`
                 : "Prejšnji mesec"
             }
             className="relative flex size-9 cursor-pointer items-center justify-center rounded bg-paragraph text-white transition-colors hover:bg-[#36272b]"
@@ -374,7 +384,7 @@ export function AdminTerminiCalendar({
             onClick={() => goToMonth(1)}
             aria-label={
               laterCount > 0
-                ? `Naslednji mesec (naprej še ${laterCount} terminov)`
+                ? `Naslednji mesec (naprej še ${laterCount} ${terminWord(laterCount)})`
                 : "Naslednji mesec"
             }
             className="relative flex size-9 cursor-pointer items-center justify-center rounded bg-paragraph text-white transition-colors hover:bg-[#36272b]"

@@ -11,8 +11,9 @@
 // 20260721120000_prijave_form_completed.sql,
 // 20260721130000_termin_reminder.sql,
 // 20260722080000_vozniki_no_emso.sql,
-// 20260727130000_zunanja_usposabljanja.sql, and
-// 20260811090000_narocniki_notified_termin_ids.sql. Keep in sync with any
+// 20260727130000_zunanja_usposabljanja.sql,
+// 20260811090000_narocniki_notified_termin_ids.sql, and
+// 20261123090000_narocniki_last_send_id.sql. Keep in sync with any
 // new migration.
 
 export type ProgramKey = "redna-koda-95" | "zacetna-koda-95";
@@ -111,6 +112,7 @@ export type NarocnikiRow = {
   voznik_id: string | null;
   last_notified_at: string | null;
   notified_termin_ids: string[];
+  last_send_id: string | null;
   created_at: string;
 };
 

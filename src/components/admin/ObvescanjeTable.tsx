@@ -26,6 +26,9 @@ export type ObvescanjeEntry = {
   // notification about — lets a resumed send skip only the termini they've
   // actually heard of, regardless of what day that happened on.
   notifiedTerminIds: string[];
+  // Id of the last bulk send that reached this contact — a resumed send
+  // skips everyone already stamped with its own id.
+  lastSendId: string | null;
   enrollment: ObvescanjeEnrollment;
 };
 

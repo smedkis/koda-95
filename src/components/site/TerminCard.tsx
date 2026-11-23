@@ -33,6 +33,7 @@ export type TerminCardProps = {
 
 export function TerminCard({
   title,
+  date,
   dateISO,
   address,
   timeRange,
@@ -86,11 +87,13 @@ export function TerminCard({
           <h3 className="font-heading text-[18px] leading-[24px] font-semibold text-heading sm:text-[20px] sm:leading-[28px]">
             {cleanTitle}
           </h3>
-          {modul ? (
-            <Text className="mt-0.5 text-[14px] text-placeholder">
-              {t("modulLabel")} {modul}
-            </Text>
-          ) : null}
+          {/* The calendar tile is decorative (aria-hidden) and has no year, so
+              the full date is also written out here — for screen readers and
+              for termini on the far side of New Year. */}
+          <Text className="mt-0.5 text-[14px] text-placeholder">
+            {date}
+            {modul ? ` · ${t("modulLabel")} ${modul}` : ""}
+          </Text>
           <div className="mt-3 flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
               <Image src="/icon-clock.svg" alt="" width={16} height={16} className="size-4 shrink-0" />

@@ -48,6 +48,7 @@ function toEntry(row: JoinedNarocnik): ObvescanjeEntry {
     source: row.source ?? "Ročno dodano",
     lastNotified: row.last_notified_at ? row.last_notified_at.slice(0, 10) : null,
     notifiedTerminIds: row.notified_termin_ids ?? [],
+    lastSendId: row.last_send_id ?? null,
     enrollment: computeEnrollment(
       row.vozniki?.prijave,
       row.vozniki?.zunanja_usposabljanja.map((z) => z.date),
@@ -114,6 +115,7 @@ export async function addNarocniki(
       source: row.source ?? "Ročno dodano",
       lastNotified: null,
       notifiedTerminIds: [],
+      lastSendId: null,
       enrollment: { status: "never" as const },
     })),
   };
@@ -182,22 +184,25 @@ function sleep(ms: number): Promise<void> {
 // live pool is immune to that: whatever hasn't been sent is always at the
 // front, no matter how the pool moved.
 //
-// Dedup is per send, not per termin: the caller passes every contact
-// already attempted (sent or failed) earlier in this same send, and they're
-// left out. That keeps one send from ever emailing someone twice — even if
-// it's interrupted and resumed — while a *new* send reaches everyone
-// selected again, including people who already heard about these termini
-// (an earlier per-termin rule blocked re-announcing a termin entirely; it
-// only existed to survive Resend's daily cap splitting a send across days).
-// Failed addresses are excluded too, so a bad address isn't retried at the
-// front of every chunk.
+// Dedup is per send, not per termin, and lives in the database: every send
+// has an id (made by the client when the send starts, reused on resume), and
+// each contact is stamped with it (last_send_id) right after their email
+// goes out. A resumed send skips everyone already stamped — whatever stopped
+// it (quota, closed tab, network) and whichever browser resumes it — while a
+// new send reaches everyone selected again, including people who already
+// heard about these termini. (An earlier per-termin rule blocked ever
+// re-announcing a termin.) Addresses that failed individually earlier in
+// this same run come in as `skipIds`, so a bad address isn't retried at the
+// front of every chunk; after a systemic stop (quota) nobody is skipped, so
+// the people who hit the wall get their email on resume.
 export async function sendBulkNotification(input: {
   audience: NotificationAudience;
   terminSlugs: string[];
-  excludeIds: string[];
+  sendId: string;
+  skipIds: string[];
 }): Promise<
-  | { sent: number; failed: number; processed: number; remaining: number; attemptedIds: string[] }
-  | { error: string; attemptedIds: string[] }
+  | { sent: number; failed: number; processed: number; remaining: number; failedIds: string[] }
+  | { error: string; resumable: boolean }
 > {
   const terminiData = await Promise.all(input.terminSlugs.map((slug) => getTerminBySlug(slug)));
   const termini = terminiData
@@ -207,19 +212,20 @@ export async function sendBulkNotification(input: {
       href: `${getSiteUrl()}${publicTerminHref(shortToProgramKey(termin.program), termin.dateISO)}?vir=obvescanje`,
       date: termin.date,
     }));
-  if (termini.length === 0) return { error: "Izbran termin ne obstaja več.", attemptedIds: [] };
+  if (termini.length === 0) return { error: "Izbran termin ne obstaja več.", resumable: false };
 
   const entries = await getNarocniki();
-  const excluded = new Set(input.excludeIds);
+  const skipped = new Set(input.skipIds);
   const recipients = entries.filter((entry) => {
-    if (excluded.has(entry.id)) return false;
+    if (entry.lastSendId === input.sendId) return false;
+    if (skipped.has(entry.id)) return false;
     if (entry.enrollment.status === "never") return input.audience.never;
     if (entry.enrollment.status === "was_enrolled") return input.audience.wasEnrolled;
     return input.audience.enrolled;
   });
   const chunk = recipients.slice(0, BULK_SEND_CHUNK_SIZE);
   if (chunk.length === 0) {
-    return { sent: 0, failed: 0, processed: 0, remaining: 0, attemptedIds: [] };
+    return { sent: 0, failed: 0, processed: 0, remaining: 0, failedIds: [] };
   }
 
   // Bulk sends go through Brevo when it's configured (own daily quota, so
@@ -227,10 +233,13 @@ export async function sendBulkNotification(input: {
   // the fallback. Brevo's API has no inline (cid:) images, so the logo is
   // referenced by its public URL there instead of attached.
   const useBrevo = isBrevoConfigured();
+  const client = getSupabaseServerClient();
   const attachments = [getLogoAttachment()];
-  const logoUrl = `${getSiteUrl()}/logo.png`;
+  // Always the production asset: NEXT_PUBLIC_SITE_URL can be localhost or a
+  // preview URL, which recipients' mail clients can't load.
+  const logoUrl = "https://koda95.tahograficuderman.si/logo.png";
   const sentRecipients: ObvescanjeEntry[] = [];
-  const attemptedIds: string[] = [];
+  const failedIds: string[] = [];
   let failed = 0;
   let attempted = 0;
   // A handful of failures in a row (e.g. a couple of bad addresses) is
@@ -244,7 +253,6 @@ export async function sendBulkNotification(input: {
 
   for (const recipient of chunk) {
     attempted += 1;
-    attemptedIds.push(recipient.id);
     const unsubscribeHref = `${getSiteUrl()}/odjava?id=${recipient.id}`;
     const { subject, html } = buildBulkNotificationEmail(termini, unsubscribeHref);
     const ok = useBrevo
@@ -257,8 +265,30 @@ export async function sendBulkNotification(input: {
     if (ok) {
       sentRecipients.push(recipient);
       consecutiveFailures = 0;
+      // Stamped right away, not at the end of the chunk, so an interruption
+      // mid-chunk (function timeout, crash) can't leave someone who already
+      // got the email unmarked — and emailed again on resume.
+      const { error: stampError } = await client
+        .from("narocniki")
+        .update({
+          last_notified_at: new Date().toISOString(),
+          last_send_id: input.sendId,
+          notified_termin_ids: Array.from(
+            new Set([...recipient.notifiedTerminIds, ...input.terminSlugs]),
+          ),
+        })
+        .eq("id", recipient.id);
+      // Without the stamp a resume would email this person again, so don't
+      // keep going blind (e.g. the last_send_id migration hasn't been run).
+      if (stampError) {
+        return {
+          error: `Pošiljanje ustavljeno: po ${sentRecipients.length} poslanih sporočilih ni bilo mogoče zabeležiti, komu je bilo poslano (${stampError.message}).`,
+          resumable: false,
+        };
+      }
     } else {
       failed += 1;
+      failedIds.push(recipient.id);
       consecutiveFailures += 1;
       if (consecutiveFailures >= CONSECUTIVE_FAILURE_LIMIT) {
         systemicFailure = true;
@@ -269,28 +299,10 @@ export async function sendBulkNotification(input: {
     if (attempted < chunk.length) await sleep(BULK_SEND_DELAY_MS);
   }
 
-  if (sentRecipients.length > 0) {
-    const client = getSupabaseServerClient();
-    const now = new Date().toISOString();
-    // Each recipient can have a different existing notified set, so this
-    // can't be one bulk .update().in(...) call — it has to merge per row.
-    await Promise.all(
-      sentRecipients.map((recipient) => {
-        const notifiedTerminIds = Array.from(
-          new Set([...recipient.notifiedTerminIds, ...input.terminSlugs]),
-        );
-        return client
-          .from("narocniki")
-          .update({ last_notified_at: now, notified_termin_ids: notifiedTerminIds })
-          .eq("id", recipient.id);
-      }),
-    );
-  }
-
   if (systemicFailure) {
     return {
       error: `Pošiljanje ustavljeno po ${CONSECUTIVE_FAILURE_LIMIT} zaporednih neuspelih poskusih — verjetno je dosežena dnevna omejitev pošiljanja. ${sentRecipients.length} sporočil je bilo uspešno poslanih pred zaustavitvijo. Naslednji dan na tej strani kliknite »Nadaljuj pošiljanje« — sporočilo dobijo le tisti, ki ga še niso.`,
-      attemptedIds,
+      resumable: true,
     };
   }
 
@@ -299,7 +311,7 @@ export async function sendBulkNotification(input: {
     failed,
     processed: attempted,
     remaining: recipients.length - attempted,
-    attemptedIds,
+    failedIds,
   };
 }
 

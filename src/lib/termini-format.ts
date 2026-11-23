@@ -96,6 +96,12 @@ export function formatPriceEur(
   return `${priceEur} EUR z DDV`;
 }
 
+// Today's date in Slovenia (YYYY-MM-DD), for UI that is rendered on the
+// server and in the browser and must agree on which day it is.
+export function todayIsoLjubljana(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana" }).format(new Date());
+}
+
 export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
