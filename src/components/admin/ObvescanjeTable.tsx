@@ -37,7 +37,6 @@ export type ObvescanjeEntry = {
 type SortKey = "driverName" | "enrollment" | "lastNotified" | "dateAdded";
 type SortDirection = "asc" | "desc";
 type StatusFilter = "all" | ObvescanjeEnrollment["status"];
-type EngagementFilter = "all" | "clicked" | "opened" | "not_opened" | "never_sent";
 
 const PAGE_SIZE_OPTIONS = [10, 50, 100];
 
@@ -64,14 +63,6 @@ const STATUS_TILES: { key: StatusFilter; label: string; dot?: string }[] = [
   { key: "enrolled", label: "Prijavljeni zdaj", dot: "#35D8B0" },
 ];
 
-const ENGAGEMENT_FILTERS: { key: EngagementFilter; label: string }[] = [
-  { key: "all", label: "vsi" },
-  { key: "clicked", label: "kliknil" },
-  { key: "opened", label: "odprl (ni kliknil)" },
-  { key: "not_opened", label: "ni odprl" },
-  { key: "never_sent", label: "še ni prejel" },
-];
-
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
   const [year, month, day] = iso.slice(0, 10).split("-");
@@ -88,7 +79,9 @@ function formatMonthYear(iso: string): string {
   return `${month}.${year}`;
 }
 
-function engagementKey(row: ObvescanjeEntry): Exclude<EngagementFilter, "all"> | "unknown" {
+function engagementKey(
+  row: ObvescanjeEntry,
+): "clicked" | "opened" | "not_opened" | "never_sent" | "unknown" {
   if (row.engagement) return row.engagement.status;
   return row.lastNotified ? "unknown" : "never_sent";
 }
@@ -213,8 +206,6 @@ export function ObvescanjeTable({
   const [sortKey, setSortKey] = useState<SortKey>("dateAdded");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [engagementFilter, setEngagementFilter] = useState<EngagementFilter>("all");
-  const [sourceFilter, setSourceFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const pendingDeleteRow = entries.find((row) => row.id === pendingDeleteId) ?? null;
@@ -239,11 +230,6 @@ export function ObvescanjeTable({
     for (const entry of entries) counts[entry.enrollment.status] += 1;
     return counts;
   }, [entries]);
-
-  const sources = useMemo(
-    () => Array.from(new Set(entries.map((entry) => entry.source))).sort((a, b) => a.localeCompare(b, "sl")),
-    [entries],
-  );
 
   // The latest send = whoever carries the lastSendId of the most recently
   // notified contact. Open/click rates only count recipients with a Brevo
@@ -271,8 +257,6 @@ export function ObvescanjeTable({
     const digits = needle.replace(/\D/g, "");
     return entries.filter((row) => {
       if (statusFilter !== "all" && row.enrollment.status !== statusFilter) return false;
-      if (sourceFilter !== "all" && row.source !== sourceFilter) return false;
-      if (engagementFilter !== "all" && engagementKey(row) !== engagementFilter) return false;
       if (!needle) return true;
       return (
         row.driverName.toLowerCase().includes(needle) ||
@@ -280,7 +264,7 @@ export function ObvescanjeTable({
         (digits.length >= 3 && row.phone.replace(/\D/g, "").includes(digits))
       );
     });
-  }, [entries, query, statusFilter, sourceFilter, engagementFilter]);
+  }, [entries, query, statusFilter]);
 
   const sortedRows = useMemo(() => {
     const copy = [...filteredRows];
@@ -357,9 +341,6 @@ export function ObvescanjeTable({
     }
     setEditingId(null);
   };
-
-  const selectClassName =
-    "cursor-pointer rounded border border-divider bg-white px-3 py-2.5 font-body text-[15px] text-heading outline-none";
 
   return (
     <div>
@@ -442,37 +423,6 @@ export function ObvescanjeTable({
               className="w-full border-0 bg-transparent font-body text-[15px] text-paragraph placeholder-placeholder outline-none"
             />
           </label>
-          <select
-            aria-label="Zadnje obvestilo"
-            value={engagementFilter}
-            onChange={(event) => {
-              setEngagementFilter(event.target.value as EngagementFilter);
-              setCurrentPage(1);
-            }}
-            className={selectClassName}
-          >
-            {ENGAGEMENT_FILTERS.map((option) => (
-              <option key={option.key} value={option.key}>
-                Zadnje obvestilo: {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Vir"
-            value={sourceFilter}
-            onChange={(event) => {
-              setSourceFilter(event.target.value);
-              setCurrentPage(1);
-            }}
-            className={selectClassName}
-          >
-            <option value="all">Vir: vsi</option>
-            {sources.map((source) => (
-              <option key={source} value={source}>
-                Vir: {source}
-              </option>
-            ))}
-          </select>
         </div>
         <Text className="text-[14px] text-placeholder">Prikazanih {sortedRows.length}</Text>
       </div>
