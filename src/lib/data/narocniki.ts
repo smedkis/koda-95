@@ -4,6 +4,7 @@ import type { NarocnikiRow, PrijaveRow, TerminiRow, VozniciRow } from "@/lib/sup
 import type { ObvescanjeEntry, ObvescanjeEnrollment } from "@/components/admin/ObvescanjeTable";
 import { todayIso } from "@/lib/termini-format";
 import { getTerminBySlug, shortToProgramKey, publicTerminHref } from "./termini";
+import { isBrevoConfigured, sendEmailViaBrevo } from "@/lib/email/brevo";
 import { sendEmail } from "@/lib/email/resend";
 import { buildBulkNotificationEmail, getLogoAttachment } from "@/lib/email/templates";
 import { getSiteUrl } from "@/lib/site-url";
@@ -221,7 +222,13 @@ export async function sendBulkNotification(input: {
     return { sent: 0, failed: 0, processed: 0, remaining: 0, attemptedIds: [] };
   }
 
+  // Bulk sends go through Brevo when it's configured (own daily quota, so
+  // they don't eat into Resend's, which registrations depend on); Resend is
+  // the fallback. Brevo's API has no inline (cid:) images, so the logo is
+  // referenced by its public URL there instead of attached.
+  const useBrevo = isBrevoConfigured();
   const attachments = [getLogoAttachment()];
+  const logoUrl = `${getSiteUrl()}/logo.png`;
   const sentRecipients: ObvescanjeEntry[] = [];
   const attemptedIds: string[] = [];
   let failed = 0;
@@ -240,7 +247,13 @@ export async function sendBulkNotification(input: {
     attemptedIds.push(recipient.id);
     const unsubscribeHref = `${getSiteUrl()}/odjava?id=${recipient.id}`;
     const { subject, html } = buildBulkNotificationEmail(termini, unsubscribeHref);
-    const ok = await sendEmail({ to: recipient.email, subject, html, attachments });
+    const ok = useBrevo
+      ? await sendEmailViaBrevo({
+          to: recipient.email,
+          subject,
+          html: html.replaceAll(`cid:${attachments[0].contentId}`, logoUrl),
+        })
+      : await sendEmail({ to: recipient.email, subject, html, attachments });
     if (ok) {
       sentRecipients.push(recipient);
       consecutiveFailures = 0;
@@ -276,7 +289,7 @@ export async function sendBulkNotification(input: {
 
   if (systemicFailure) {
     return {
-      error: `Pošiljanje ustavljeno po ${CONSECUTIVE_FAILURE_LIMIT} zaporednih neuspelih poskusih — verjetno je dosežena dnevna omejitev pošiljanja pri Resend. ${sentRecipients.length} sporočil je bilo uspešno poslanih pred zaustavitvijo. Naslednji dan na tej strani kliknite »Nadaljuj pošiljanje« — sporočilo dobijo le tisti, ki ga še niso.`,
+      error: `Pošiljanje ustavljeno po ${CONSECUTIVE_FAILURE_LIMIT} zaporednih neuspelih poskusih — verjetno je dosežena dnevna omejitev pošiljanja. ${sentRecipients.length} sporočil je bilo uspešno poslanih pred zaustavitvijo. Naslednji dan na tej strani kliknite »Nadaljuj pošiljanje« — sporočilo dobijo le tisti, ki ga še niso.`,
       attemptedIds,
     };
   }

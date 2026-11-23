@@ -152,7 +152,7 @@ export function PosljiObvestiloPageContent({
   const [sendError, setSendError] = useState<string | null>(null);
   const [sendResult, setSendResult] = useState<{ sent: number; failed: number } | null>(null);
   const [sendProgress, setSendProgress] = useState<{ done: number; total: number } | null>(null);
-  // An interrupted send (typically Resend's daily cap) is remembered in this
+  // An interrupted send (typically the email provider's daily cap) is remembered in this
   // browser so it can be finished the next day with one click — only the
   // people it hadn't reached yet get the email.
   const unfinishedRaw = useSyncExternalStore(
@@ -283,7 +283,7 @@ export function PosljiObvestiloPageContent({
             <Text className="mt-1 text-[15px]">
               Začeto {new Date(unfinished.startedAt).toLocaleDateString("sl-SI")}, doslej obdelanih{" "}
               {unfinished.attemptedIds.length} naslovov. Verjetno je bila dosežena dnevna omejitev
-              pri Resend — nadaljujte, ko se omejitev ponastavi (naslednji dan). Sporočilo dobijo le
+              pošiljanja — nadaljujte, ko se omejitev ponastavi (naslednji dan). Sporočilo dobijo le
               tisti, ki ga še niso.
             </Text>
           </div>
