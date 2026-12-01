@@ -7,9 +7,9 @@ import "server-only";
 const BREVO_SMS_URL = "https://api.brevo.com/v3/transactionalSMS/sms";
 
 // Alphanumeric sender shown instead of a number: max 11 characters, no
-// spaces — so "Tahografi Cuderman" itself doesn't fit; the full name goes
+// colons — so "Tahografi Cuderman" itself doesn't fit; the full name goes
 // at the end of the message text instead. Overridable via SMS_SENDER.
-const DEFAULT_SENDER = "Cuderman";
+const DEFAULT_SENDER = "TC Koda 95";
 
 // č/š/ž (and other non-GSM characters) switch an SMS to UCS-2 encoding,
 // which drops the per-message limit from 160 to 70 characters — a reminder
