@@ -8,9 +8,11 @@ import { cn } from "@/lib/cn";
 
 function InfoRow({ icon, children }: { icon: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2">
+    // min-w-0 + break-words let a long value (typically the address) wrap
+    // inside its own grid column instead of running over the one next to it.
+    <div className="flex min-w-0 items-start gap-2">
       <Image src={icon} alt="" width={24} height={24} className="size-6 shrink-0" />
-      <Text className="whitespace-nowrap">{children}</Text>
+      <Text className="min-w-0 break-words">{children}</Text>
     </div>
   );
 }
