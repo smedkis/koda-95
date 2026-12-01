@@ -24,6 +24,12 @@
   // gradient, soft drop shadow, and a second "page" peeking out underneath.
   // "Vsi termini" is the site's standard orange button.
   var CSS =
+    // Webflow styles links with its own font; everything inherits the page's.
+    ".k95-root,.k95-root a,.k95-root p{font-family:inherit}" +
+    // The whole row is a link, so in a narrow column the "Prijava" hint goes
+    // and the text gets the room.
+    ".k95-root{container-type:inline-size}" +
+    "@container (max-width:460px){.k95-go{display:none}.k95-item a{gap:14px}}" +
     ".k95-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}" +
     ".k95-item a{display:flex;gap:16px;align-items:center;padding:14px 16px 16px;border:1px solid #ececec;border-radius:8px;background:#fff;color:inherit;text-decoration:none;transition:border-color .15s}" +
     ".k95-item a:hover{border-color:#f58220}" +
@@ -176,7 +182,10 @@
   function init() {
     addStyles();
     var containers = document.querySelectorAll("[data-koda95-termini]");
-    for (var i = 0; i < containers.length; i++) load(containers[i]);
+    for (var i = 0; i < containers.length; i++) {
+      containers[i].classList.add("k95-root");
+      load(containers[i]);
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
