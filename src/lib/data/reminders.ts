@@ -3,7 +3,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { programKeyToShort } from "./termini";
 import { logRegistrationEvent } from "./registrations";
 import { sendEmail } from "@/lib/email/resend";
-import { sendSms, toSmsRecipient, toSmsText } from "@/lib/sms/brevo-sms";
+import { isSmsConfigured, sendSms, toSmsRecipient } from "@/lib/sms/brevo-sms";
 import { buildTerminReminderEmail, getLogoAttachment } from "@/lib/email/templates";
 import {
   buildTerminReminderSms,
@@ -28,7 +28,9 @@ function tomorrowIso(): string {
 // column (reminder_sent_at / sms_reminder_sent_at), so a retried or
 // duplicate cron run never double-sends either one, a failure on one
 // channel doesn't hold back the other, and a driver without an email still
-// gets the SMS (and vice versa).
+// gets the SMS (and vice versa). Needs the sms_reminder_sent_at column
+// (migration 20261201090000) — without it the query below fails and no
+// reminder of either kind goes out, so apply the migration before deploying.
 // dateOverride exists only so the cron route's manual test trigger can point
 // this at a specific termin's date instead of always "tomorrow".
 export async function sendTerminReminders(dateOverride?: string): Promise<{
@@ -61,9 +63,39 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
   const rows = (data ?? []) as unknown as JoinedPrijava[];
   const attachments = [getLogoAttachment()];
   const result = { ...empty };
+  const smsEnabled = isSmsConfigured();
+
+  // Claim a channel for a row before sending: the sent-at column is set
+  // only if it's still null, so two overlapping runs can't both send. If the
+  // send then fails, the claim is released so a later run can retry.
+  const claim = async (id: string, column: "reminder_sent_at" | "sms_reminder_sent_at") => {
+    const { data: claimed, error: claimError } = await client
+      .from("prijave")
+      .update(
+        column === "reminder_sent_at"
+          ? { reminder_sent_at: new Date().toISOString() }
+          : { sms_reminder_sent_at: new Date().toISOString() },
+      )
+      .eq("id", id)
+      .is(column, null)
+      .select("id");
+    if (claimError) {
+      console.error(`Could not claim ${column} for prijava ${id}:`, claimError.message);
+      return false;
+    }
+    return (claimed ?? []).length > 0;
+  };
+  const release = async (id: string, column: "reminder_sent_at" | "sms_reminder_sent_at") => {
+    await client
+      .from("prijave")
+      .update(
+        column === "reminder_sent_at" ? { reminder_sent_at: null } : { sms_reminder_sent_at: null },
+      )
+      .eq("id", id);
+  };
 
   for (const row of rows) {
-    if (!row.reminder_sent_at && row.vozniki.email) {
+    if (!row.reminder_sent_at && row.vozniki.email && (await claim(row.id, "reminder_sent_at"))) {
       const { subject, html } = await buildTerminReminderEmail({
         locale: row.locale,
         driverName: row.vozniki.full_name,
@@ -79,35 +111,28 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
 
       if (await sendEmail({ to: row.vozniki.email, subject, html, attachments })) {
         result.sent += 1;
-        await client
-          .from("prijave")
-          .update({ reminder_sent_at: new Date().toISOString() })
-          .eq("id", row.id);
         await logRegistrationEvent(row.id, "Voznik je bil obveščen o jutrišnjem terminu.");
       } else {
         result.failed += 1;
+        await release(row.id, "reminder_sent_at");
       }
     }
 
-    const smsTo = row.vozniki.phone ? toSmsRecipient(row.vozniki.phone) : null;
-    if (!row.sms_reminder_sent_at && smsTo) {
-      const content = toSmsText(
-        buildTerminReminderSms({
-          locale: row.locale,
-          dateISO: row.termini.date,
-          startTime: row.termini.start_time,
-          address: row.termini.address,
-        }),
-      );
+    // No Brevo key → the SMS channel is simply off (nothing to count as failed).
+    const smsTo = smsEnabled && row.vozniki.phone ? toSmsRecipient(row.vozniki.phone) : null;
+    if (!row.sms_reminder_sent_at && smsTo && (await claim(row.id, "sms_reminder_sent_at"))) {
+      const content = buildTerminReminderSms({
+        locale: row.locale,
+        dateISO: row.termini.date,
+        startTime: row.termini.start_time,
+        address: row.termini.address,
+      });
       if (await sendSms({ to: smsTo, content, tag: "opomnik" })) {
         result.smsSent += 1;
-        await client
-          .from("prijave")
-          .update({ sms_reminder_sent_at: new Date().toISOString() })
-          .eq("id", row.id);
         await logRegistrationEvent(row.id, "Voznik je prejel SMS opomnik o jutrišnjem terminu.");
       } else {
         result.smsFailed += 1;
+        await release(row.id, "sms_reminder_sent_at");
       }
     }
   }

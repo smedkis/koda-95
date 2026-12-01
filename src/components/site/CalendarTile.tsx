@@ -9,8 +9,18 @@ import { getCalendarParts } from "@/lib/termini-format";
 // date is always also written out in text next to it.
 export function CalendarTile({ dateISO, className }: { dateISO: string; className?: string }) {
   const locale = useLocale();
-  const { month, day, weekday } = getCalendarParts(dateISO, locale);
+  return <CalendarTileView parts={getCalendarParts(dateISO, locale)} className={className} />;
+}
 
+// The tile itself, without next-intl — the admin (which has no locale
+// provider) renders this directly with Slovenian parts.
+export function CalendarTileView({
+  parts: { month, day, weekday },
+  className,
+}: {
+  parts: { month: string; day: string; weekday: string };
+  className?: string;
+}) {
   return (
     <div aria-hidden="true" className={cn("relative w-[76px] shrink-0 sm:w-[88px]", className)}>
       <div className="absolute inset-x-1.5 -bottom-1.5 h-4 rounded-b-lg border border-divider bg-[#F4F4F4]" />

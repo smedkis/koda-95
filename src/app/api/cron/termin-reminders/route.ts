@@ -1,4 +1,5 @@
 import { sendTerminReminders } from "@/lib/data/reminders";
+import { todayIso } from "@/lib/termini-format";
 
 // Vercel Cron calls this once a day (see vercel.json) with an
 // `Authorization: Bearer $CRON_SECRET` header it adds automatically when
@@ -14,6 +15,11 @@ export async function GET(request: Request) {
   // instead of always "tomorrow" — Vercel's own scheduled trigger never
   // sends this param.
   const dateOverride = new URL(request.url).searchParams.get("date") ?? undefined;
+  // A manual run for a past date would text and email real drivers a
+  // "tomorrow" reminder for training that already happened.
+  if (dateOverride && (!/^\d{4}-\d{2}-\d{2}$/.test(dateOverride) || dateOverride < todayIso())) {
+    return Response.json({ error: "date must be YYYY-MM-DD and not in the past" }, { status: 400 });
+  }
   const result = await sendTerminReminders(dateOverride);
   return Response.json(result);
 }

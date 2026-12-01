@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AddVoznikModal } from "./AddVoznikModal";
 import { AdminBreadcrumbs } from "./AdminBreadcrumbs";
+import { CalendarTileView } from "@/components/site/CalendarTile";
 import {
   AdminTerminDriversTable,
   type TerminDriver,
 } from "./AdminTerminDriversTable";
 import { Button } from "@/components/ui/Button";
 import { Heading2, Heading3, Text } from "@/components/ui/Typography";
-import { parseModul } from "@/lib/termini-format";
+import { parseModul, getCalendarParts } from "@/lib/termini-format";
 import { formatToday } from "@/lib/date-format";
 import { generateAttendancePdf } from "@/lib/generate-attendance-pdf";
 import type { TerminFormData } from "@/lib/data/termini";
@@ -72,6 +73,12 @@ export function AdminTerminDetailContent({
     <>
       <AdminBreadcrumbs
         items={[{ label: "Termini", href: "/admin/termini" }, { label: cleanTitle }]}
+      />
+      {/* Same tilted calendar page as above the title on the public termin
+          page, so the date reads at a glance here too. */}
+      <CalendarTileView
+        parts={getCalendarParts(termin.dateISO, "sl")}
+        className="mt-2 mb-8 ml-1 -rotate-6"
       />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Heading2>{cleanTitle}</Heading2>

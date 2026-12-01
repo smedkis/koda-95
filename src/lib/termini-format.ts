@@ -5,6 +5,7 @@
 import sl from "../../messages/sl.json";
 import en from "../../messages/en.json";
 import sr from "../../messages/sr.json";
+import { gsmLength, toSmsText } from "./sms/gsm";
 
 // Admin has no i18n (single language, always Slovenian), and is by far the
 // most common caller of the locale-aware helpers below — defaulting to "sl"
@@ -49,8 +50,8 @@ export function getCalendarParts(isoDate: string, locale = "sl") {
   return { month, day: String(date.getDate()), weekday };
 }
 
-// Day-before SMS reminder text in the driver's language. Kept within one
-// SMS (160 GSM characters after diacritics are stripped by the sender):
+// Day-before SMS reminder text in the driver's language, already reduced to
+// GSM-7 (see lib/sms/gsm) and kept within one SMS (160 septets):
 // the friendly sign-off, then the signature, are dropped if a long address
 // would otherwise push it into a second billed message.
 export function buildTerminReminderSms({
@@ -96,7 +97,8 @@ export function buildTerminReminderSms({
     parts.lead + parts.place + signature,
     parts.lead + parts.place,
   ];
-  return candidates.find((text) => text.length <= 160) ?? candidates[candidates.length - 1];
+  const asSent = candidates.map(toSmsText);
+  return asSent.find((text) => gsmLength(text) <= 160) ?? asSent[asSent.length - 1];
 }
 
 // Postgres `time` columns come back as "HH:MM:SS" — both this and a plain
