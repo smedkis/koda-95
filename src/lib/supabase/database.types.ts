@@ -13,7 +13,8 @@
 // 20260722080000_vozniki_no_emso.sql,
 // 20260727130000_zunanja_usposabljanja.sql,
 // 20260811090000_narocniki_notified_termin_ids.sql, and
-// 20261123090000_narocniki_last_send_id.sql. Keep in sync with any
+// 20261123090000_narocniki_last_send_id.sql,
+// 20261201090000_prijave_sms_reminder.sql. Keep in sync with any
 // new migration.
 
 export type ProgramKey = "redna-koda-95" | "zacetna-koda-95";
@@ -72,6 +73,7 @@ export type PrijaveRow = {
   source: string | null;
   locale: string;
   reminder_sent_at: string | null;
+  sms_reminder_sent_at: string | null;
   created_at: string;
   updated_at: string;
 };

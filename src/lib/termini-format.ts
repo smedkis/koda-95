@@ -49,6 +49,56 @@ export function getCalendarParts(isoDate: string, locale = "sl") {
   return { month, day: String(date.getDate()), weekday };
 }
 
+// Day-before SMS reminder text in the driver's language. Kept within one
+// SMS (160 GSM characters after diacritics are stripped by the sender):
+// the friendly sign-off, then the signature, are dropped if a long address
+// would otherwise push it into a second billed message.
+export function buildTerminReminderSms({
+  locale,
+  dateISO,
+  startTime,
+  address,
+}: {
+  locale: string;
+  dateISO: string;
+  startTime: string | null;
+  address: string | null;
+}): string {
+  const date = new Date(`${dateISO}T00:00:00`);
+  // Mid-sentence weekday: lowercase in Slovenian/Serbian, capitalised in English.
+  const weekdayName = getMessages(locale).Weekdays[date.getDay()];
+  const weekday = locale === "en" ? weekdayName : weekdayName.toLowerCase();
+  const day = `${date.getDate()}.${date.getMonth() + 1}.`;
+  const time = startTime ? toHoursMinutes(startTime).replace(":", ".") : null;
+
+  const parts =
+    locale === "en"
+      ? {
+          lead: `Reminder: tomorrow, ${weekday} ${day}${time ? `, at ${time}` : ""} you have Koda 95 training`,
+          place: address ? ` at ${address}.` : ".",
+          greeting: " Kind regards,",
+        }
+      : locale === "sr"
+        ? {
+            lead: `Podsetnik: sutra, ${weekday} ${day}${time ? `, u ${time}` : ""} imate obuku Koda 95`,
+            place: address ? ` na adresi ${address}.` : ".",
+            greeting: " Srdacan pozdrav,",
+          }
+        : {
+            lead: `Opomnik: jutri, ${weekday} ${day}${time ? `, ob ${time}` : ""} imate usposabljanje Koda 95`,
+            place: address ? ` na naslovu ${address}.` : ".",
+            greeting: " Lep pozdrav,",
+          };
+  const signature = " Tahografi Cuderman";
+
+  const candidates = [
+    parts.lead + parts.place + parts.greeting + signature,
+    parts.lead + parts.place + signature,
+    parts.lead + parts.place,
+  ];
+  return candidates.find((text) => text.length <= 160) ?? candidates[candidates.length - 1];
+}
+
 // Postgres `time` columns come back as "HH:MM:SS" — both this and a plain
 // "HH:MM" (native <input type="time"> value) need to work.
 export function toHoursMinutes(time: string): string {
