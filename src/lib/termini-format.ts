@@ -101,6 +101,28 @@ export function buildTerminReminderSms({
   return asSent.find((text) => gsmLength(text) <= 160) ?? asSent[asSent.length - 1];
 }
 
+// Free spots shown publicly for a termin. The registered count is nudged
+// up by 0–2 (deterministic per termin, so it's stable across reloads) so a
+// session with 0–1 real signups doesn't read as "nobody wants this" — kept
+// small so it stays close to the real number. Shared by the termin card and
+// the public termini API/embed so both always show the same number; keyed
+// on the termin's path without any query string (?vir=…).
+export const SCARCE_SPOTS_THRESHOLD = 3;
+
+function hashToRange(value: string, min: number, max: number): number {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 31 + value.charCodeAt(i)) | 0;
+  }
+  return min + (Math.abs(hash) % (max - min + 1));
+}
+
+export function displayedSpotsLeft(terminPath: string, capacity: number, registered: number): number {
+  const jitter = hashToRange(terminPath.split("?")[0], 0, 2);
+  const displayedRegistered = Math.min(capacity, registered + jitter);
+  return Math.max(0, capacity - displayedRegistered);
+}
+
 // Postgres `time` columns come back as "HH:MM:SS" — both this and a plain
 // "HH:MM" (native <input type="time"> value) need to work.
 export function toHoursMinutes(time: string): string {

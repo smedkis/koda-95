@@ -3,20 +3,9 @@ import { useTranslations } from "next-intl";
 import { Box } from "@/components/ui/Box";
 import { Text } from "@/components/ui/Typography";
 import { Link } from "@/i18n/navigation";
-import { parseModul } from "@/lib/termini-format";
+import { displayedSpotsLeft, parseModul, SCARCE_SPOTS_THRESHOLD } from "@/lib/termini-format";
 import { cn } from "@/lib/cn";
 import { CalendarTile } from "./CalendarTile";
-
-// Deterministic per-termin jitter (same termin always gets the same value,
-// so it doesn't change on every reload) so the "spots left" count below
-// doesn't land on the exact same number on every card.
-function hashToRange(value: string, min: number, max: number): number {
-  let hash = 0;
-  for (let i = 0; i < value.length; i++) {
-    hash = (hash * 31 + value.charCodeAt(i)) | 0;
-  }
-  return min + (Math.abs(hash) % (max - min + 1));
-}
 
 export type TerminCardProps = {
   title: string;
@@ -48,16 +37,10 @@ export function TerminCard({
   const modul = parseModul(title);
   const cleanTitle = title.replace(/\s*\([^)]*\)\s*$/, "");
   const hasCapacity = capacity !== undefined && attendeeCount !== undefined;
-  // Nudge the displayed count up slightly (by at most 2, deterministic per
-  // termin so it's stable across reloads) so a session with real 0-1
-  // signups doesn't read as "nobody wants this" — kept small so it stays
-  // close to the real number instead of every card looking the same.
-  const jitter = hasCapacity ? hashToRange(href, 0, 2) : 0;
-  const displayedAttendeeCount = hasCapacity
-    ? Math.min(capacity as number, (attendeeCount as number) + jitter)
+  const spotsLeft = hasCapacity
+    ? displayedSpotsLeft(href, capacity as number, attendeeCount as number)
     : 0;
-  const spotsLeft = hasCapacity ? Math.max(0, (capacity as number) - displayedAttendeeCount) : 0;
-  const isScarce = hasCapacity && spotsLeft <= 3;
+  const isScarce = hasCapacity && spotsLeft <= SCARCE_SPOTS_THRESHOLD;
 
 
   // Reads as an appointment: a tear-off calendar page on the left (month in
