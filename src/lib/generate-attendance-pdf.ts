@@ -98,7 +98,7 @@ export async function generateAttendancePdf({
     doc.text(`Kraj: ${address}`, pageWidth - marginX, 34, { align: "right" });
 
     doc.setFontSize(9);
-    doc.setTextColor(80);
+    doc.setTextColor(0);
     doc.text(title, marginX, 40);
     doc.setTextColor(0);
   };
@@ -147,9 +147,10 @@ export async function generateAttendancePdf({
         font: FONT_FAMILY,
         fontSize: 9,
         cellPadding: 3,
-        // Printed on paper, so lines must be clearly dark — the old 240 grey
-        // at 0.2 vanished on most printers.
-        lineColor: [70, 70, 70],
+        // Printed on paper, often black-and-white: pure black lines (grey ones
+        // are dithered into faint dots by mono printers); text pure black too.
+        lineColor: [0, 0, 0],
+        textColor: [0, 0, 0],
         lineWidth: 0.3,
         valign: "middle",
         minCellHeight: 12,
@@ -187,7 +188,7 @@ export async function generateAttendancePdf({
     if (totalPages > 1) {
       doc.setFont(FONT_FAMILY, "normal");
       doc.setFontSize(9);
-      doc.setTextColor(80);
+      doc.setTextColor(0);
       doc.text(`Stran ${pageNumber}/${totalPages}`, pageWidth - marginX, 40, { align: "right" });
       doc.setTextColor(0);
     }
