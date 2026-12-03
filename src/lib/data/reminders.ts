@@ -4,14 +4,21 @@ import { programKeyToShort } from "./termini";
 import { logRegistrationEvent } from "./registrations";
 import { sendEmail } from "@/lib/email/resend";
 import { isSmsConfigured, sendSms, toSmsRecipient } from "@/lib/sms/brevo-sms";
-import { buildTerminReminderEmail, getLogoAttachment } from "@/lib/email/templates";
+import {
+  buildTerminReminderEmail,
+  getLogoAttachment,
+} from "@/lib/email/templates";
 import {
   buildTerminReminderSms,
   buildTerminTitle,
   formatSlovenianDate,
   formatTimeRange,
 } from "@/lib/termini-format";
-import type { PrijaveRow, TerminiRow, VozniciRow } from "@/lib/supabase/database.types";
+import type {
+  PrijaveRow,
+  TerminiRow,
+  VozniciRow,
+} from "@/lib/supabase/database.types";
 
 type JoinedPrijava = PrijaveRow & { vozniki: VozniciRow; termini: TerminiRow };
 
@@ -68,7 +75,10 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
   // Claim a channel for a row before sending: the sent-at column is set
   // only if it's still null, so two overlapping runs can't both send. If the
   // send then fails, the claim is released so a later run can retry.
-  const claim = async (id: string, column: "reminder_sent_at" | "sms_reminder_sent_at") => {
+  const claim = async (
+    id: string,
+    column: "reminder_sent_at" | "sms_reminder_sent_at",
+  ) => {
     const { data: claimed, error: claimError } = await client
       .from("prijave")
       .update(
@@ -80,57 +90,101 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
       .is(column, null)
       .select("id");
     if (claimError) {
-      console.error(`Could not claim ${column} for prijava ${id}:`, claimError.message);
+      console.error(
+        `Could not claim ${column} for prijava ${id}:`,
+        claimError.message,
+      );
       return false;
     }
     return (claimed ?? []).length > 0;
   };
-  const release = async (id: string, column: "reminder_sent_at" | "sms_reminder_sent_at") => {
+  const release = async (
+    id: string,
+    column: "reminder_sent_at" | "sms_reminder_sent_at",
+  ) => {
     await client
       .from("prijave")
       .update(
-        column === "reminder_sent_at" ? { reminder_sent_at: null } : { sms_reminder_sent_at: null },
+        column === "reminder_sent_at"
+          ? { reminder_sent_at: null }
+          : { sms_reminder_sent_at: null },
       )
       .eq("id", id);
   };
 
   for (const row of rows) {
-    if (!row.reminder_sent_at && row.vozniki.email && (await claim(row.id, "reminder_sent_at"))) {
-      const { subject, html } = await buildTerminReminderEmail({
-        locale: row.locale,
-        driverName: row.vozniki.full_name,
-        terminTitle: buildTerminTitle(
-          programKeyToShort(row.termini.program),
-          row.termini.modul,
-          row.locale,
-        ),
-        terminDate: formatSlovenianDate(row.termini.date, row.locale),
-        timeRange: formatTimeRange(row.termini.start_time, row.termini.end_time),
-        address: row.termini.address ?? undefined,
-      });
+    if (
+      !row.reminder_sent_at &&
+      row.vozniki.email &&
+      (await claim(row.id, "reminder_sent_at"))
+    ) {
+      // Any throw between claim and send (e.g. building the template) must
+      // release the claim, or this driver would silently never be reminded.
+      try {
+        const { subject, html } = await buildTerminReminderEmail({
+          locale: row.locale,
+          driverName: row.vozniki.full_name,
+          terminTitle: buildTerminTitle(
+            programKeyToShort(row.termini.program),
+            row.termini.modul,
+            row.locale,
+          ),
+          terminDate: formatSlovenianDate(row.termini.date, row.locale),
+          timeRange: formatTimeRange(
+            row.termini.start_time,
+            row.termini.end_time,
+          ),
+          address: row.termini.address ?? undefined,
+        });
 
-      if (await sendEmail({ to: row.vozniki.email, subject, html, attachments })) {
-        result.sent += 1;
-        await logRegistrationEvent(row.id, "Voznik je bil obveščen o jutrišnjem terminu.");
-      } else {
+        if (
+          await sendEmail({ to: row.vozniki.email, subject, html, attachments })
+        ) {
+          result.sent += 1;
+          await logRegistrationEvent(
+            row.id,
+            "Voznik je bil obveščen o jutrišnjem terminu.",
+          );
+        } else {
+          result.failed += 1;
+          await release(row.id, "reminder_sent_at");
+        }
+      } catch (err) {
+        console.error(`Email reminder for prijava ${row.id} failed:`, err);
         result.failed += 1;
         await release(row.id, "reminder_sent_at");
       }
     }
 
     // No Brevo key → the SMS channel is simply off (nothing to count as failed).
-    const smsTo = smsEnabled && row.vozniki.phone ? toSmsRecipient(row.vozniki.phone) : null;
-    if (!row.sms_reminder_sent_at && smsTo && (await claim(row.id, "sms_reminder_sent_at"))) {
-      const content = buildTerminReminderSms({
-        locale: row.locale,
-        dateISO: row.termini.date,
-        startTime: row.termini.start_time,
-        address: row.termini.address,
-      });
-      if (await sendSms({ to: smsTo, content, tag: "opomnik" })) {
-        result.smsSent += 1;
-        await logRegistrationEvent(row.id, "Voznik je prejel SMS opomnik o jutrišnjem terminu.");
-      } else {
+    const smsTo =
+      smsEnabled && row.vozniki.phone
+        ? toSmsRecipient(row.vozniki.phone)
+        : null;
+    if (
+      !row.sms_reminder_sent_at &&
+      smsTo &&
+      (await claim(row.id, "sms_reminder_sent_at"))
+    ) {
+      try {
+        const content = buildTerminReminderSms({
+          locale: row.locale,
+          dateISO: row.termini.date,
+          startTime: row.termini.start_time,
+          address: row.termini.address,
+        });
+        if (await sendSms({ to: smsTo, content, tag: "opomnik" })) {
+          result.smsSent += 1;
+          await logRegistrationEvent(
+            row.id,
+            "Voznik je prejel SMS opomnik o jutrišnjem terminu.",
+          );
+        } else {
+          result.smsFailed += 1;
+          await release(row.id, "sms_reminder_sent_at");
+        }
+      } catch (err) {
+        console.error(`SMS reminder for prijava ${row.id} failed:`, err);
         result.smsFailed += 1;
         await release(row.id, "sms_reminder_sent_at");
       }
