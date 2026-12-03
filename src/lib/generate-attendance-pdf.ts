@@ -98,7 +98,7 @@ export async function generateAttendancePdf({
     doc.text(`Kraj: ${address}`, pageWidth - marginX, 34, { align: "right" });
 
     doc.setFontSize(9);
-    doc.setTextColor(140);
+    doc.setTextColor(80);
     doc.text(title, marginX, 40);
     doc.setTextColor(0);
   };
@@ -147,15 +147,17 @@ export async function generateAttendancePdf({
         font: FONT_FAMILY,
         fontSize: 9,
         cellPadding: 3,
-        lineColor: [240, 240, 240],
-        lineWidth: 0.2,
+        // Printed on paper, so lines must be clearly dark — the old 240 grey
+        // at 0.2 vanished on most printers.
+        lineColor: [70, 70, 70],
+        lineWidth: 0.3,
         valign: "middle",
         minCellHeight: 12,
       },
       headStyles: {
         font: FONT_FAMILY,
-        fillColor: [250, 250, 250],
-        textColor: [20, 20, 20],
+        fillColor: [225, 225, 225],
+        textColor: [0, 0, 0],
         fontStyle: "bold",
         fontSize: 7.5,
         valign: "middle",
@@ -185,13 +187,17 @@ export async function generateAttendancePdf({
     if (totalPages > 1) {
       doc.setFont(FONT_FAMILY, "normal");
       doc.setFontSize(9);
-      doc.setTextColor(140);
+      doc.setTextColor(80);
       doc.text(`Stran ${pageNumber}/${totalPages}`, pageWidth - marginX, 40, { align: "right" });
       doc.setTextColor(0);
     }
 
     doc.setFont(FONT_FAMILY, "normal");
     doc.setFontSize(10);
+    // autoTable leaves its own (lighter) line style behind — reset to solid
+    // black for the place/date/signature lines.
+    doc.setDrawColor(0);
+    doc.setLineWidth(0.3);
     doc.text("Kraj izvedbe:", marginX, footerY);
     doc.line(marginX + 24, footerY, marginX + 85, footerY);
     doc.text("Datum izvedbe:", marginX, footerY + 12);

@@ -45,7 +45,7 @@ export async function generateRegistrationsPdf(
 
   doc.setFont(FONT_FAMILY, "normal");
   doc.setFontSize(10);
-  doc.setTextColor(140);
+  doc.setTextColor(80);
   doc.text(`Izvoženo: ${new Date().toLocaleDateString("sl-SI")}`, pageWidth - marginX, 20, {
     align: "right",
   });
@@ -66,13 +66,15 @@ export async function generateRegistrationsPdf(
       font: FONT_FAMILY,
       fontSize: 9,
       cellPadding: 3,
-      lineColor: [240, 240, 240],
-      lineWidth: 0.2,
+      // Printed on paper, so lines must be clearly dark — the old 240 grey
+      // at 0.2 vanished on most printers.
+      lineColor: [70, 70, 70],
+      lineWidth: 0.3,
     },
     headStyles: {
       font: FONT_FAMILY,
-      fillColor: [250, 250, 250],
-      textColor: [20, 20, 20],
+      fillColor: [225, 225, 225],
+      textColor: [0, 0, 0],
       fontStyle: "bold",
       fontSize: 8,
     },
