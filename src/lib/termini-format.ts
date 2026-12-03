@@ -59,34 +59,44 @@ export function buildTerminReminderSms({
   dateISO,
   startTime,
   address,
+  today = todayIso(),
 }: {
   locale: string;
   dateISO: string;
   startTime: string | null;
   address: string | null;
+  // Lets the text say "jutri"/"danes" only when that's true — the automatic
+  // reminder always runs the day before, but an admin can send one by hand
+  // on any day.
+  today?: string;
 }): string {
   const date = new Date(`${dateISO}T00:00:00`);
   // Mid-sentence weekday: lowercase in Slovenian/Serbian, capitalised in English.
   const weekdayName = getMessages(locale).Weekdays[date.getDay()];
   const weekday = locale === "en" ? weekdayName : weekdayName.toLowerCase();
   const day = `${date.getDate()}.${date.getMonth() + 1}.`;
+  const daysAhead = Math.round(
+    (Date.parse(`${dateISO}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  );
+  const relative = (words: { today: string; tomorrow: string }) =>
+    daysAhead === 0 ? `${words.today}, ` : daysAhead === 1 ? `${words.tomorrow}, ` : "";
   const time = startTime ? toHoursMinutes(startTime).replace(":", ".") : null;
 
   const parts =
     locale === "en"
       ? {
-          lead: `Reminder: tomorrow, ${weekday} ${day}${time ? `, at ${time}` : ""} you have Koda 95 training`,
+          lead: `Reminder: ${relative({ today: "today", tomorrow: "tomorrow" })}${weekday} ${day}${time ? `, at ${time}` : ""} you have Koda 95 training`,
           place: address ? ` at ${address}.` : ".",
           greeting: " Kind regards,",
         }
       : locale === "sr"
         ? {
-            lead: `Podsetnik: sutra, ${weekday} ${day}${time ? `, u ${time}` : ""} imate obuku Koda 95`,
+            lead: `Podsetnik: ${relative({ today: "danas", tomorrow: "sutra" })}${weekday} ${day}${time ? `, u ${time}` : ""} imate obuku Koda 95`,
             place: address ? ` na adresi ${address}.` : ".",
             greeting: " Srdacan pozdrav,",
           }
         : {
-            lead: `Opomnik: jutri, ${weekday} ${day}${time ? `, ob ${time}` : ""} imate usposabljanje Koda 95`,
+            lead: `Opomnik: ${relative({ today: "danes", tomorrow: "jutri" })}${weekday} ${day}${time ? `, ob ${time}` : ""} imate usposabljanje Koda 95`,
             place: address ? ` na naslovu ${address}.` : ".",
             greeting: " Lep pozdrav,",
           };

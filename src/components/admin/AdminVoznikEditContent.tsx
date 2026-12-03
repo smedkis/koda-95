@@ -25,6 +25,7 @@ import {
   markRegistrationPaidAction,
   moveRegistrationAction,
   sendFormReminderAction,
+  sendSmsReminderAction,
   updateRegistrationAction,
 } from "@/app/(admin)/admin/termini/[termin]/actions";
 
@@ -163,6 +164,8 @@ export function AdminVoznikEditContent({
   const [isMarkingPaid, setIsMarkingPaid] = useState(false);
   const [isDownloadingPayment, setIsDownloadingPayment] = useState(false);
   const [isSendingReminder, setIsSendingReminder] = useState(false);
+  const [isSendingSms, setIsSendingSms] = useState(false);
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activityLog, setActivityLog] = useState<LogEntry[]>(initialDriver.events ?? []);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -232,6 +235,23 @@ export function AdminVoznikEditContent({
       return;
     }
     logEvent("Ročno poslano obvestilo za izpolnitev obrazca");
+  };
+
+  const handleSendSms = async () => {
+    if (!driver.phone) return;
+    // Costs a credit and reaches a real phone — one explicit confirmation.
+    if (!window.confirm(`Pošljem SMS opomnik o terminu na ${driver.phone}?`)) return;
+    setIsSendingSms(true);
+    setSaveError(null);
+    setSmsNotice(null);
+    const result = await sendSmsReminderAction(terminId, driver.id);
+    setIsSendingSms(false);
+    if (result.error) {
+      setSaveError(result.error);
+      return;
+    }
+    setSmsNotice("SMS opomnik je poslan.");
+    logEvent("Ročno poslan SMS opomnik o terminu.");
   };
 
   const canConfirmDelete = deleteConfirmText.trim() === driver.driverName;
@@ -512,6 +532,22 @@ export function AdminVoznikEditContent({
                 {isSendingReminder ? "Pošiljam …" : "Pošlji obvestilo"}
               </Button>
             )}
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3 w-full justify-center bg-white py-[6px] outline outline-1 outline-divider hover:bg-secondary-bg"
+              disabled={isSendingSms || !driver.phone}
+              onClick={handleSendSms}
+            >
+              {isSendingSms
+                ? "Pošiljam SMS …"
+                : driver.phone
+                  ? "Pošlji SMS opomnik"
+                  : "Ni telefonske številke"}
+            </Button>
+            {smsNotice ? (
+              <Text className="mt-2 text-center text-[13px] text-[#006e5e]">{smsNotice}</Text>
+            ) : null}
             {!step3Done && driver.payer === "sam" && driver.paymentAmount && driver.paymentReference ? (
               <Button
                 type="button"

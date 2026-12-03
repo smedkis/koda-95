@@ -8,6 +8,7 @@ import {
   markRegistrationPaid,
   moveRegistration,
   sendFormReminder,
+  sendSmsReminder,
   updateRegistration,
   type MutationResult,
 } from "@/lib/data/registrations";
@@ -61,6 +62,17 @@ export async function markRegistrationPaidAction(
     revalidatePath(`/admin/termini/${terminSlug}`);
     revalidatePath(`/admin/termini/${terminSlug}/vozniki/${registrationId}`);
     revalidatePath("/admin/termini");
+  }
+  return result;
+}
+
+export async function sendSmsReminderAction(
+  terminSlug: string,
+  registrationId: string,
+): Promise<{ error?: string }> {
+  const result = await sendSmsReminder(terminSlug, registrationId);
+  if (!result.error) {
+    revalidatePath(`/admin/termini/${terminSlug}/vozniki/${registrationId}`);
   }
   return result;
 }

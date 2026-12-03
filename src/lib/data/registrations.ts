@@ -10,9 +10,9 @@ import {
   buildTerminTitle,
   formatPriceEur,
   formatSlovenianDate,
-  formatTimeRange,
-} from "@/lib/termini-format";
+  formatTimeRange, buildTerminReminderSms } from "@/lib/termini-format";
 import { sendEmail } from "@/lib/email/resend";
+import { isSmsConfigured, sendSms, toSmsRecipient } from "@/lib/sms/brevo-sms";
 import {
   buildFormReminderEmail,
   buildQuickRegistrationEmail,
@@ -295,6 +295,50 @@ export async function markRegistrationPaid(
   await logRegistrationEvent(registrationId, "Zabeleženo plačilo");
 
   return { id: registrationId };
+}
+
+// Admin "Pošlji SMS opomnik" on a driver: the same text as the automatic
+// day-before SMS (worded for the actual day), sent now, regardless of
+// whether the automatic one already went out. Marks sms_reminder_sent_at so
+// the automatic run won't send another one on top.
+export async function sendSmsReminder(
+  terminSlug: string,
+  registrationId: string,
+): Promise<{ error?: string }> {
+  if (!isSmsConfigured()) return { error: "Pošiljanje SMS ni nastavljeno (BREVO_API_KEY)." };
+  const termin = await getTerminRowBySlug(terminSlug);
+  if (!termin) return { error: "Termin ne obstaja." };
+
+  const client = getSupabaseServerClient();
+  const { data, error: findError } = await client
+    .from("prijave")
+    .select("locale, vozniki(phone)")
+    .eq("id", registrationId)
+    .eq("termin_id", termin.id)
+    .maybeSingle();
+  if (findError) return { error: findError.message };
+  if (!data) return { error: "Prijava ne obstaja." };
+
+  const prijava = data as unknown as { locale: string; vozniki: { phone: string | null } };
+  const to = prijava.vozniki?.phone ? toSmsRecipient(prijava.vozniki.phone) : null;
+  if (!to) return { error: "Voznik nima veljavne telefonske številke." };
+
+  const content = buildTerminReminderSms({
+    locale: prijava.locale,
+    dateISO: termin.date,
+    startTime: termin.start_time,
+    address: termin.address,
+  });
+  if (!(await sendSms({ to, content, tag: "opomnik-rocno" }))) {
+    return { error: "SMS ni bil poslan. Preverite številko ali kredite v Brevu." };
+  }
+
+  await client
+    .from("prijave")
+    .update({ sms_reminder_sent_at: new Date().toISOString() })
+    .eq("id", registrationId);
+  await logRegistrationEvent(registrationId, "Ročno poslan SMS opomnik o terminu.");
+  return {};
 }
 
 export async function sendFormReminder(
