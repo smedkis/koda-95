@@ -1,8 +1,10 @@
 import { sendTerminReminders } from "@/lib/data/reminders";
 import { todayIso } from "@/lib/termini-format";
 
-// Vercel Cron calls this once a day (see vercel.json) with an
-// `Authorization: Bearer $CRON_SECRET` header it adds automatically when
+// Vercel Cron calls this twice a day (see vercel.json): 07:00 UTC (8:00 in
+// winter) and 16:00 UTC (17:00) to catch people who register for tomorrow
+// after the morning run — per-channel sent-at claims mean nobody gets two.
+// Each call comes with an `Authorization: Bearer $CRON_SECRET` header it adds automatically when
 // CRON_SECRET is set as an env var — this check rejects anyone else who
 // finds the URL.
 export async function GET(request: Request) {
