@@ -2,8 +2,8 @@
 
 import { usePathname } from "next/navigation";
 
-// December-only fun for the admin: a short snowfall and Santa's sleigh
-// crossing the top of the screen right-to-left (the reindeer emoji face left) every time a page opens (keyed on the path,
+// December-only fun for the admin: a short snowfall, and Santa peeking up
+// from the bottom-right corner with a "Ho ho ho!" every time a page opens (keyed on the path,
 // so client-side navigation replays it). Purely decorative: never blocks
 // clicks, fades out after a few seconds, and is skipped entirely for people
 // who ask their OS for reduced motion. Only mounted in December — see the
@@ -36,11 +36,13 @@ const flakes = Array.from({ length: FLAKE_COUNT }, (_, index) => ({
 const CSS = `
 .k95-fun{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;animation:k95-fun-out 9s ease-in forwards}
 .k95-flake{position:absolute;top:-6vh;color:#9eb0a2;text-shadow:0 0 2px #fff;animation-name:k95-fall;animation-timing-function:linear;animation-fill-mode:forwards;will-change:transform}
-.k95-sleigh{position:absolute;top:84px;left:0;font-size:34px;white-space:nowrap;animation:k95-sleigh 6.5s cubic-bezier(.45,.05,.55,.95) .6s forwards;transform:translateX(115vw)}
-.k95-sleigh span{display:inline-block;animation:k95-bob .9s ease-in-out infinite alternate}
+.k95-peek{position:absolute;right:28px;bottom:0;transform:translateY(110%);animation:k95-peek 5.2s cubic-bezier(.34,1.56,.64,1) 1s forwards}
+.k95-santa{display:block;font-size:64px;line-height:1;transform-origin:50% 100%;animation:k95-wave .5s ease-in-out 2s 4 alternate}
+.k95-bubble{position:absolute;right:62px;bottom:58px;padding:6px 12px;border-radius:14px 14px 4px 14px;background:#fff;color:#402e32;font:600 14px/1.2 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgba(64,46,50,.18);opacity:0;animation:k95-bubble 2.6s ease 2s forwards}
 @keyframes k95-fall{to{transform:translate(var(--drift),112vh) rotate(220deg)}}
-@keyframes k95-sleigh{0%{transform:translateX(115vw) translateY(0)}50%{transform:translateX(40vw) translateY(-14px)}100%{transform:translateX(-40vw) translateY(6px)}}
-@keyframes k95-bob{to{transform:translateY(-4px)}}
+@keyframes k95-peek{0%{transform:translateY(110%)}22%,78%{transform:translateY(28%)}100%{transform:translateY(110%)}}
+@keyframes k95-wave{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
+@keyframes k95-bubble{0%{opacity:0;transform:translateY(6px) scale(.9)}15%,80%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes k95-fun-out{0%,80%{opacity:1}100%{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.k95-fun{display:none}}
 `;
@@ -67,10 +69,9 @@ function Snowfall() {
           {flake.char}
         </span>
       ))}
-      <div className="k95-sleigh">
-        <span>🦌</span> <span style={{ animationDelay: ".2s" }}>🦌</span>{" "}
-        <span style={{ animationDelay: ".4s" }}>🛷</span>
-        <span style={{ animationDelay: ".1s" }}>🎅</span>
+      <div className="k95-peek">
+        <span className="k95-bubble">Ho ho ho! 🎄</span>
+        <span className="k95-santa">🎅</span>
       </div>
     </div>
   );
