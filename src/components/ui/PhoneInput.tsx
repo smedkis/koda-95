@@ -21,6 +21,23 @@ function splitPhone(value: string): { dialCode: string; number: string } {
   return { dialCode: DEFAULT_DIAL_CODE, number: value };
 }
 
+// People often type the full international number even though the dial
+// code is already picked ("+386 +38640…" was stored that way and broke SMS
+// reminders). If the typed number itself starts with + or 00 and a known
+// dial code, that code moves into the picker and is dropped from the number.
+// Longest codes first, so e.g. +386 wins over a shorter code with the same
+// leading digits.
+const CODES_LONGEST_FIRST = [...DIAL_CODE_OPTIONS].sort((a, b) => b.code.length - a.code.length);
+
+function splitTypedInternational(typed: string): { dialCode: string; number: string } | null {
+  const compact = typed.trim().replace(/^00/, "+");
+  if (!compact.startsWith("+")) return null;
+  const digitsOnly = `+${compact.slice(1).replace(/[^\d]/g, "")}`;
+  const match = CODES_LONGEST_FIRST.find((entry) => digitsOnly.startsWith(entry.code));
+  if (!match) return null;
+  return { dialCode: match.code, number: digitsOnly.slice(match.code.length) };
+}
+
 function flagUrl(iso: string): string {
   return `https://flagcdn.com/${iso}.svg`;
 }
@@ -165,7 +182,14 @@ export function PhoneInput({
           type="tel"
           name={name}
           value={number}
-          onChange={(event) => onChange(`${dialCode} ${event.target.value}`.trim())}
+          onChange={(event) => {
+            const typed = splitTypedInternational(event.target.value);
+            onChange(
+              typed
+                ? `${typed.dialCode} ${typed.number}`.trim()
+                : `${dialCode} ${event.target.value}`.trim(),
+            );
+          }}
           className={cn(
             "w-full rounded border border-divider bg-white px-[14px] py-[10px] font-body text-[16px] text-paragraph placeholder-placeholder focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary",
             inputClassName,

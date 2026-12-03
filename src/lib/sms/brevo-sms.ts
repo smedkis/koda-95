@@ -29,7 +29,16 @@ function dropTrunkZero(international: string): string {
 }
 
 export function toSmsRecipient(phone: string): string | null {
-  const trimmed = phone.trim();
+  // "+386 +38640…" or "+386 0038640…" (dial code picked, then the full
+  // number typed again): the last "+" or "00" prefix starts the real number.
+  let start = phone.lastIndexOf("+");
+  const doubleZero = /(?:^|\s)00(?=\d)/g;
+  for (let match = doubleZero.exec(phone); match; match = doubleZero.exec(phone)) {
+    const index = match.index + match[0].indexOf("00");
+    if (index > start) start = index;
+  }
+  const realNumber = start > 0 ? phone.slice(start) : phone;
+  const trimmed = realNumber.trim().replace(/^00/, "+");
   const digits = trimmed.replace(/\D/g, "");
   if (!digits) return null;
   let international: string | null = null;
