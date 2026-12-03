@@ -45,10 +45,11 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
   failed: number;
   smsSent: number;
   smsFailed: number;
+  releaseErrors: number;
 }> {
   const client = getSupabaseServerClient();
   const targetDate = dateOverride ?? tomorrowIso();
-  const empty = { sent: 0, failed: 0, smsSent: 0, smsFailed: 0 };
+  const empty = { sent: 0, failed: 0, smsSent: 0, smsFailed: 0, releaseErrors: 0 };
 
   const { data: termini, error: terminiError } = await client
     .from("termini")
@@ -98,11 +99,13 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
     }
     return (claimed ?? []).length > 0;
   };
+  // A release that fails would leave the row marked as sent with nothing
+  // delivered, so later runs would skip it — log it loudly and count it.
   const release = async (
     id: string,
     column: "reminder_sent_at" | "sms_reminder_sent_at",
   ) => {
-    await client
+    const { error: releaseError } = await client
       .from("prijave")
       .update(
         column === "reminder_sent_at"
@@ -110,6 +113,13 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
           : { sms_reminder_sent_at: null },
       )
       .eq("id", id);
+    if (releaseError) {
+      console.error(
+        `Could not release ${column} for prijava ${id} — it will not be retried:`,
+        releaseError.message,
+      );
+      result.releaseErrors += 1;
+    }
   };
 
   for (const row of rows) {
@@ -118,8 +128,9 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
       row.vozniki.email &&
       (await claim(row.id, "reminder_sent_at"))
     ) {
-      // Any throw between claim and send (e.g. building the template) must
-      // release the claim, or this driver would silently never be reminded.
+      // Only a failure before or during the send releases the claim; once
+      // the email is out, a later error (e.g. logging) must not cause a resend.
+      let delivered = false;
       try {
         const { subject, html } = await buildTerminReminderEmail({
           locale: row.locale,
@@ -136,21 +147,22 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
           ),
           address: row.termini.address ?? undefined,
         });
-
-        if (
-          await sendEmail({ to: row.vozniki.email, subject, html, attachments })
-        ) {
-          result.sent += 1;
-          await logRegistrationEvent(
-            row.id,
-            "Voznik je bil obveščen o jutrišnjem terminu.",
-          );
-        } else {
-          result.failed += 1;
-          await release(row.id, "reminder_sent_at");
-        }
+        delivered = await sendEmail({
+          to: row.vozniki.email,
+          subject,
+          html,
+          attachments,
+        });
       } catch (err) {
         console.error(`Email reminder for prijava ${row.id} failed:`, err);
+      }
+      if (delivered) {
+        result.sent += 1;
+        await logRegistrationEvent(
+          row.id,
+          "Voznik je bil obveščen o jutrišnjem terminu.",
+        ).catch((err) => console.error("Could not log reminder event:", err));
+      } else {
         result.failed += 1;
         await release(row.id, "reminder_sent_at");
       }
@@ -166,6 +178,7 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
       smsTo &&
       (await claim(row.id, "sms_reminder_sent_at"))
     ) {
+      let delivered = false;
       try {
         const content = buildTerminReminderSms({
           locale: row.locale,
@@ -173,18 +186,17 @@ export async function sendTerminReminders(dateOverride?: string): Promise<{
           startTime: row.termini.start_time,
           address: row.termini.address,
         });
-        if (await sendSms({ to: smsTo, content, tag: "opomnik" })) {
-          result.smsSent += 1;
-          await logRegistrationEvent(
-            row.id,
-            "Voznik je prejel SMS opomnik o jutrišnjem terminu.",
-          );
-        } else {
-          result.smsFailed += 1;
-          await release(row.id, "sms_reminder_sent_at");
-        }
+        delivered = await sendSms({ to: smsTo, content, tag: "opomnik" });
       } catch (err) {
         console.error(`SMS reminder for prijava ${row.id} failed:`, err);
+      }
+      if (delivered) {
+        result.smsSent += 1;
+        await logRegistrationEvent(
+          row.id,
+          "Voznik je prejel SMS opomnik o jutrišnjem terminu.",
+        ).catch((err) => console.error("Could not log reminder event:", err));
+      } else {
         result.smsFailed += 1;
         await release(row.id, "sms_reminder_sent_at");
       }

@@ -26,10 +26,9 @@
   var CSS =
     // Webflow styles links with its own font; everything inherits the page's.
     ".k95-root,.k95-root a,.k95-root p{font-family:inherit}" +
-    // The whole row is a link, so in a narrow column the "Prijava" hint goes
-    // and the text gets the room.
-    ".k95-root{container-type:inline-size}" +
-    "@container (max-width:460px){.k95-go{display:none}.k95-item a{gap:14px}}" +
+    // The script's own full-width wrapper is the size container (never the
+    // host element, whose width might come from its content).
+    ".k95-root{display:block;width:100%;container-type:inline-size}" +
     ".k95-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}" +
     ".k95-item a{display:flex;gap:16px;align-items:center;padding:14px 16px 16px;border:1px solid #ececec;border-radius:8px;background:#fff;color:inherit;text-decoration:none;transition:border-color .15s}" +
     ".k95-item a:hover{border-color:#f58220}" +
@@ -54,7 +53,10 @@
     ".k95-all:hover{background:#d06e1b;color:#fff}" +
     ".k95-all.k95-secondary{background:#fff;color:#000;box-shadow:inset 0 0 0 1px #e0e0e0}" +
     ".k95-all.k95-secondary:hover{background:#fafafa;color:#000}" +
-    "@media (max-width:479px){.k95-go{display:none}}";
+    "@media (max-width:479px){.k95-go{display:none}}" +
+    // The whole row is a link, so in a narrow column the "Prijava" hint goes
+    // and the text gets the room. Last, so it overrides the base rules.
+    "@container (max-width:460px){.k95-go{display:none}.k95-item a{gap:14px}}";
 
   var MONTHS = ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AVG", "SEP", "OKT", "NOV", "DEC"];
 
@@ -83,8 +85,10 @@
 
   // state: "ok" (list, possibly empty) or "error" (API unreachable) — an
   // outage must never claim there are no sessions.
-  function render(container, termini, program, state, scarceThreshold) {
-    container.textContent = "";
+  function render(host, termini, program, state, scarceThreshold) {
+    host.textContent = "";
+    var container = el("div", "k95-root");
+    host.appendChild(container);
     if (state === "error") {
       container.appendChild(el("p", "k95-empty", "Aktualne termine si oglejte na strani za prijavo."));
     } else if (!termini.length) {
@@ -183,7 +187,6 @@
     addStyles();
     var containers = document.querySelectorAll("[data-koda95-termini]");
     for (var i = 0; i < containers.length; i++) {
-      containers[i].classList.add("k95-root");
       load(containers[i]);
     }
   }

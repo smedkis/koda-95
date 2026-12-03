@@ -38,6 +38,19 @@ function splitTypedInternational(typed: string): { dialCode: string; number: str
   return { dialCode: match.code, number: digitsOnly.slice(match.code.length) };
 }
 
+// Same mistake without the "+": "386 41 123 456" typed with +386 picked.
+// Only once a full national number follows (8+ digits), so typing a number
+// that merely begins with those digits isn't mangled mid-typing.
+function stripRepeatedDialCode(
+  typed: string,
+  dialCode: string,
+): { dialCode: string; number: string } | null {
+  const codeDigits = dialCode.slice(1);
+  const digits = typed.replace(/[^\d]/g, "");
+  if (!digits.startsWith(codeDigits) || digits.length - codeDigits.length < 8) return null;
+  return { dialCode, number: digits.slice(codeDigits.length) };
+}
+
 function flagUrl(iso: string): string {
   return `https://flagcdn.com/${iso}.svg`;
 }
@@ -183,7 +196,9 @@ export function PhoneInput({
           name={name}
           value={number}
           onChange={(event) => {
-            const typed = splitTypedInternational(event.target.value);
+            const typed =
+              splitTypedInternational(event.target.value) ??
+              stripRepeatedDialCode(event.target.value, dialCode);
             onChange(
               typed
                 ? `${typed.dialCode} ${typed.number}`.trim()

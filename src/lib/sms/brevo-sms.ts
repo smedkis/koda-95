@@ -21,6 +21,16 @@ export { toSmsText } from "./gsm";
 // read as a number is skipped (null) rather than guessed.
 const TRUNK_ZERO_COUNTRY_CODES = ["386", "385", "381", "382", "387", "389", "43", "49", "36"];
 
+// "+386 386 41 123 456": the country code typed again without + or 00.
+function dropRepeatedCountryCode(international: string): string {
+  for (const code of TRUNK_ZERO_COUNTRY_CODES) {
+    if (international.startsWith(code + code) && international.length - code.length >= 10) {
+      return international.slice(code.length);
+    }
+  }
+  return international;
+}
+
 function dropTrunkZero(international: string): string {
   for (const code of TRUNK_ZERO_COUNTRY_CODES) {
     if (international.startsWith(`${code}0`)) return code + international.slice(code.length + 1);
@@ -30,15 +40,13 @@ function dropTrunkZero(international: string): string {
 
 export function toSmsRecipient(phone: string): string | null {
   // "+386 +38640…" or "+386 0038640…" (dial code picked, then the full
-  // number typed again): the last "+" or "00" prefix starts the real number.
-  let start = phone.lastIndexOf("+");
-  const doubleZero = /(?:^|\s)00(?=\d)/g;
-  for (let match = doubleZero.exec(phone); match; match = doubleZero.exec(phone)) {
-    const index = match.index + match[0].indexOf("00");
-    if (index > start) start = index;
-  }
-  const realNumber = start > 0 ? phone.slice(start) : phone;
-  const trimmed = realNumber.trim().replace(/^00/, "+");
+  // number typed again): the last "+" — or a "00" right at the start or
+  // right after the picked dial code — starts the real number. A "00" inside
+  // the number itself ("+386 41 004 567") is just digits.
+  let realNumber = phone.lastIndexOf("+") > 0 ? phone.slice(phone.lastIndexOf("+")) : phone;
+  const afterDialCode = realNumber.match(/^\s*\+\d{1,4}\s+(00\d.*)$/);
+  if (afterDialCode) realNumber = afterDialCode[1];
+  const trimmed = realNumber.trim().replace(/^00(?=\d)/, "+");
   const digits = trimmed.replace(/\D/g, "");
   if (!digits) return null;
   let international: string | null = null;
@@ -49,7 +57,7 @@ export function toSmsRecipient(phone: string): string | null {
   else if (digits.startsWith("0") && digits.length === 9) international = `386${digits.slice(1)}`;
   else if (digits.length === 8) international = `386${digits}`;
   if (!international) return null;
-  const normalised = dropTrunkZero(international);
+  const normalised = dropTrunkZero(dropRepeatedCountryCode(international));
   return normalised.length >= 10 && normalised.length <= 15 ? normalised : null;
 }
 
