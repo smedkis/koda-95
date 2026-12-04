@@ -7,6 +7,8 @@ const HEADER_HEIGHT = 46;
 // Fixed page capacity so the footer's position is predictable and never has
 // to compete with an unbounded, naturally-paginated table for vertical space.
 const ROWS_PER_PAGE = 10;
+// Printed list always offers at least this many numbered rows (see below).
+const MIN_ROWS = 50;
 // Space reserved below the footer's baseline (e.g. the "Datum izvedbe" line)
 // before the physical page edge.
 const FOOTER_RESERVE = 14;
@@ -106,11 +108,21 @@ export async function generateAttendancePdf({
   const tableWidth = pageWidth - marginX * 2;
   const signatureColWidth = (tableWidth - 12 - 55 - 32 - 32) / 2;
 
-  const rowChunks: TerminDriver[][] = [];
-  for (let i = 0; i < drivers.length; i += ROWS_PER_PAGE) {
-    rowChunks.push(drivers.slice(i, i + ROWS_PER_PAGE));
+  // Walk-ins sign in by hand on the printed list, so it always has numbered
+  // empty rows: at least MIN_ROWS in total, and the last page filled to the
+  // bottom when there are more registrations than that.
+  const totalRows = Math.max(
+    MIN_ROWS,
+    Math.ceil(drivers.length / ROWS_PER_PAGE) * ROWS_PER_PAGE,
+  );
+  const rows: (TerminDriver | null)[] = [
+    ...drivers,
+    ...Array.from({ length: totalRows - drivers.length }, () => null),
+  ];
+  const rowChunks: (TerminDriver | null)[][] = [];
+  for (let i = 0; i < rows.length; i += ROWS_PER_PAGE) {
+    rowChunks.push(rows.slice(i, i + ROWS_PER_PAGE));
   }
-  if (rowChunks.length === 0) rowChunks.push([]);
 
   // Fixed regardless of how many rows a given page actually has, so the
   // signature block lines up identically on every page. Capped at
@@ -137,9 +149,9 @@ export async function generateAttendancePdf({
       ],
       body: chunk.map((driver, index) => [
         String(chunkIndex * ROWS_PER_PAGE + index + 1),
-        driver.driverName,
-        driver.dateOfBirth ?? "",
-        driver.phone ?? "—",
+        driver?.driverName ?? "",
+        driver?.dateOfBirth ?? "",
+        driver ? (driver.phone ?? "—") : "",
         "",
         "",
       ]),
