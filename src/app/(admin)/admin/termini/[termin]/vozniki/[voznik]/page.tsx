@@ -3,6 +3,7 @@ import { AdminVoznikEditContent } from "@/components/admin/AdminVoznikEditConten
 import { Heading2, Text } from "@/components/ui/Typography";
 import { getTerminBySlug, listTermini } from "@/lib/data/termini";
 import { getRegistration } from "@/lib/data/registrations";
+import { todayIso } from "@/lib/termini-format";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,7 @@ export default async function UrediVoznikPage({
         otherTermini={otherTermini}
         terminTitle={cleanTerminTitle}
         program={termin?.program ?? "redna"}
+        isPastTermin={termin ? termin.dateISO < todayIso() : false}
       />
     </div>
   );

@@ -11,14 +11,6 @@ export const metadata: Metadata = {
   description: "Administracija — Koda 95",
 };
 
-// December in Slovenia (not server UTC), checked per request.
-function isDecember(): boolean {
-  const month = new Intl.DateTimeFormat("en", { timeZone: "Europe/Ljubljana", month: "numeric" }).format(
-    new Date(),
-  );
-  return month === "12";
-}
-
 export default function AdminRootLayout({
   children,
 }: Readonly<{
@@ -35,7 +27,7 @@ export default function AdminRootLayout({
           <div className="flex flex-1 flex-col">{children}</div>
           <AdminFooter />
         </Container>
-        {isDecember() ? <DecemberFun /> : null}
+        <DecemberFun />
       </body>
     </html>
   );

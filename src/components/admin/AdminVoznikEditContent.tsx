@@ -150,12 +150,14 @@ export function AdminVoznikEditContent({
   otherTermini,
   terminTitle,
   program,
+  isPastTermin,
 }: {
   terminId: string;
   initialDriver: TerminDriver;
   otherTermini: { slug: string; label: string }[];
   terminTitle: string;
   program: "redna" | "zacetna";
+  isPastTermin: boolean;
 }) {
   const router = useRouter();
   const countries = getCountries("sl");
@@ -228,30 +230,46 @@ export function AdminVoznikEditContent({
   const handleSendReminder = async () => {
     setIsSendingReminder(true);
     setSaveError(null);
-    const result = await sendFormReminderAction(terminId, driver.id);
-    setIsSendingReminder(false);
-    if (result.error) {
-      setSaveError(result.error);
-      return;
+    try {
+      const result = await sendFormReminderAction(terminId, driver.id);
+      if (result.error) {
+        setSaveError(result.error);
+        return;
+      }
+      logEvent("Ročno poslano obvestilo za izpolnitev obrazca");
+    } catch {
+      setSaveError("Obvestilo ni bilo poslano zaradi napake na strežniku. Poskusite znova.");
+    } finally {
+      setIsSendingReminder(false);
     }
-    logEvent("Ročno poslano obvestilo za izpolnitev obrazca");
   };
 
+  // The SMS goes to the number saved in the database, so the button only
+  // works when the phone field has no unsaved edits (otherwise the confirm
+  // would show one number and the SMS would go to another).
+  const savedPhone = initialDriver.phone ?? "";
+  const hasUnsavedPhone = (driver.phone ?? "") !== savedPhone;
+
   const handleSendSms = async () => {
-    if (!driver.phone) return;
+    if (!savedPhone || hasUnsavedPhone || isPastTermin) return;
     // Costs a credit and reaches a real phone — one explicit confirmation.
-    if (!window.confirm(`Pošljem SMS opomnik o terminu na ${driver.phone}?`)) return;
+    if (!window.confirm(`Pošljem SMS opomnik o terminu na ${savedPhone}?`)) return;
     setIsSendingSms(true);
     setSaveError(null);
     setSmsNotice(null);
-    const result = await sendSmsReminderAction(terminId, driver.id);
-    setIsSendingSms(false);
-    if (result.error) {
-      setSaveError(result.error);
-      return;
+    try {
+      const result = await sendSmsReminderAction(terminId, driver.id);
+      if (result.error) {
+        setSaveError(result.error);
+        return;
+      }
+      setSmsNotice("SMS opomnik je poslan.");
+      logEvent("Ročno poslan SMS opomnik o terminu.");
+    } catch {
+      setSaveError("SMS ni bil poslan zaradi napake na strežniku. Poskusite znova.");
+    } finally {
+      setIsSendingSms(false);
     }
-    setSmsNotice("SMS opomnik je poslan.");
-    logEvent("Ročno poslan SMS opomnik o terminu.");
   };
 
   const canConfirmDelete = deleteConfirmText.trim() === driver.driverName;
@@ -536,14 +554,18 @@ export function AdminVoznikEditContent({
               type="button"
               variant="secondary"
               className="mt-3 w-full justify-center bg-white py-[6px] outline outline-1 outline-divider hover:bg-secondary-bg"
-              disabled={isSendingSms || !driver.phone}
+              disabled={isSendingSms || !savedPhone || hasUnsavedPhone || isPastTermin}
               onClick={handleSendSms}
             >
               {isSendingSms
                 ? "Pošiljam SMS …"
-                : driver.phone
-                  ? "Pošlji SMS opomnik"
-                  : "Ni telefonske številke"}
+                : isPastTermin
+                  ? "Termin je že mimo"
+                  : !savedPhone
+                    ? "Ni telefonske številke"
+                    : hasUnsavedPhone
+                      ? "Najprej shranite številko"
+                      : "Pošlji SMS opomnik"}
             </Button>
             {smsNotice ? (
               <Text className="mt-2 text-center text-[13px] text-[#006e5e]">{smsNotice}</Text>

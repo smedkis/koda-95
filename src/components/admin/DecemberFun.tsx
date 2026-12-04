@@ -1,13 +1,13 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useSyncExternalStore } from "react";
 
 // December-only fun for the admin: a short snowfall, and Santa peeking up
 // from the bottom-right corner with a "Ho ho ho!" every time a page opens (keyed on the path,
 // so client-side navigation replays it). Purely decorative: never blocks
 // clicks, fades out after a few seconds, and is skipped entirely for people
-// who ask their OS for reduced motion. Only mounted in December — see the
-// admin layout.
+// who ask their OS for reduced motion. Only shows in December.
 
 const FLAKE_COUNT = 42;
 const FLAKES = ["❄", "❅", "❆", "•"];
@@ -77,7 +77,24 @@ function Snowfall() {
   );
 }
 
+// Checked in the browser (Slovenian time), not on the server: some admin
+// pages are prerendered at build time, where a server-side check would be
+// frozen to the month of the deploy. The server snapshot is "not December",
+// so nothing renders until the client knows the date.
+function subscribeNever() {
+  return () => {};
+}
+
+function isDecemberNow(): boolean {
+  const month = new Intl.DateTimeFormat("en", {
+    timeZone: "Europe/Ljubljana",
+    month: "numeric",
+  }).format(new Date());
+  return month === "12";
+}
+
 export function DecemberFun() {
   const pathname = usePathname();
-  return <Snowfall key={pathname} />;
+  const december = useSyncExternalStore(subscribeNever, isDecemberNow, () => false);
+  return december ? <Snowfall key={pathname} /> : null;
 }
