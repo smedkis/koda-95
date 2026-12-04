@@ -7,8 +7,8 @@ const HEADER_HEIGHT = 46;
 // Fixed page capacity so the footer's position is predictable and never has
 // to compete with an unbounded, naturally-paginated table for vertical space.
 const ROWS_PER_PAGE = 10;
-// Printed list always offers at least this many numbered rows (see below).
-const MIN_ROWS = 50;
+// Blank pages added after the registrations, for walk-ins (see below).
+const EXTRA_EMPTY_PAGES = 1;
 // Space reserved below the footer's baseline (e.g. the "Datum izvedbe" line)
 // before the physical page edge.
 const FOOTER_RESERVE = 14;
@@ -109,12 +109,10 @@ export async function generateAttendancePdf({
   const signatureColWidth = (tableWidth - 12 - 55 - 32 - 32) / 2;
 
   // Walk-ins sign in by hand on the printed list, so it always has numbered
-  // empty rows: at least MIN_ROWS in total, and the last page filled to the
-  // bottom when there are more registrations than that.
-  const totalRows = Math.max(
-    MIN_ROWS,
-    Math.ceil(drivers.length / ROWS_PER_PAGE) * ROWS_PER_PAGE,
-  );
+  // empty rows: the last page with registrations is filled to the bottom,
+  // and one more fully empty page follows.
+  const pagesWithDrivers = Math.max(1, Math.ceil(drivers.length / ROWS_PER_PAGE));
+  const totalRows = (pagesWithDrivers + EXTRA_EMPTY_PAGES) * ROWS_PER_PAGE;
   const rows: (TerminDriver | null)[] = [
     ...drivers,
     ...Array.from({ length: totalRows - drivers.length }, () => null),
