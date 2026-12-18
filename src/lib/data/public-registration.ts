@@ -31,8 +31,8 @@ import type {
 
 // Notified of every public registration regardless of which visitor locale
 // it came in — the shared admin inbox (same address shown as the contact
-// email across the site) plus a personal copy.
-const ADMIN_NOTIFICATION_EMAILS = ["koda95@tahograficuderman.si", "info@gregacuderman.com"];
+// email across the site).
+const ADMIN_NOTIFICATION_EMAILS = ["koda95@tahograficuderman.si"];
 
 // Accounting's own inbox — notified whenever a driver's /obrazec submission
 // names a company as the payer, so they know to issue an invoice.
